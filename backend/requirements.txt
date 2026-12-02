@@ -1,0 +1,14 @@
+# FlytBase Drone Security Analyst — Backend dependencies
+# Install with:  pip install -r requirements.txt
+
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+SQLAlchemy==2.1.9
+opencv-python-headless==4.11.0.86
+numpy==2.3.5
+itsdangerous==2.2.0
+
+# Testing (optional)
+pytest==9.0.3
+httpx==0.28.1

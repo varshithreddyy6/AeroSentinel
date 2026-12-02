@@ -1,0 +1,126 @@
+"""Monitoring session lifecycle endpoints (simulated telemetry control)."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.deps import get_current_user
+from app.database.db import get_db
+from app.database.models import MonitoringSession, Telemetry, User
+from app.schemas.monitoring import (
+    MonitoringActionResponse,
+    MonitoringStatusOut,
+    SessionCreateRequest,
+    SessionOut,
+)
+from app.simulation.telemetry_simulator import simulator
+
+router = APIRouter(prefix="/api/monitoring", tags=["monitoring"])
+
+
+@router.post("/start", response_model=MonitoringActionResponse)
+def start_monitoring(payload: SessionCreateRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    session = MonitoringSession(
+        name=payload.name,
+        drone_id=payload.drone_id,
+        status="running",
+        start_time=datetime.now(timezone.utc),
+    )
+    db.add(session)
+    db.commit()
+    db.refresh(session)
+    try:
+        simulator.start(session.id)
+    except RuntimeError as exc:
+        db.delete(session)
+        db.commit()
+        raise HTTPException(status_code=409, detail=str(exc))
+    return MonitoringActionResponse(
+        session=SessionOut.model_validate(session),
+        message="Monitoring session started. Telemetry is SIMULATED for local demonstration.",
+    )
+
+
+@router.post("/pause", response_model=MonitoringActionResponse)
+def pause_monitoring(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    session = _active_session(db)
+    if session is None:
+        raise HTTPException(status_code=404, detail="No active monitoring session")
+    simulator.pause()
+    session.status = "paused"
+    db.commit()
+    return MonitoringActionResponse(session=SessionOut.model_validate(session), message="Monitoring paused")
+
+
+@router.post("/resume", response_model=MonitoringActionResponse)
+def resume_monitoring(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    session = _active_session(db)
+    if session is None:
+        raise HTTPException(status_code=404, detail="No active monitoring session")
+    simulator.resume()
+    session.status = "running"
+    db.commit()
+    return MonitoringActionResponse(session=SessionOut.model_validate(session), message="Monitoring resumed")
+
+
+@router.post("/stop", response_model=MonitoringActionResponse)
+def stop_monitoring(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    session = _active_session(db)
+    if session is None:
+        raise HTTPException(status_code=404, detail="No active monitoring session")
+    simulator.stop()
+    session.status = "stopped"
+    session.end_time = datetime.now(timezone.utc)
+    db.commit()
+    return MonitoringActionResponse(session=SessionOut.model_validate(session), message="Monitoring stopped")
+
+
+@router.get("/sessions", response_model=list[SessionOut])
+def list_sessions(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = db.execute(
+        select(MonitoringSession).order_by(MonitoringSession.created_at.desc()).limit(50)
+    ).scalars().all()
+    return [SessionOut.model_validate(s) for s in rows]
+
+
+@router.get("/status", response_model=MonitoringStatusOut)
+def monitoring_status(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    session = _active_session(db)
+    latest = None
+    if session is not None:
+        row = db.execute(
+            select(Telemetry)
+            .where(Telemetry.session_id == session.id)
+            .order_by(Telemetry.timestamp.desc())
+            .limit(1)
+        ).scalars().first()
+        if row is not None:
+            latest = {
+                "timestamp": row.timestamp.isoformat(),
+                "zone": row.zone,
+                "latitude": row.latitude,
+                "longitude": row.longitude,
+                "altitude": row.altitude,
+                "speed": row.speed,
+                "heading": row.heading,
+                "battery": row.battery,
+                "flight_status": row.flight_status,
+                "is_simulated": row.is_simulated,
+            }
+    return MonitoringStatusOut(
+        active=simulator.is_active(),
+        session=SessionOut.model_validate(session) if session else None,
+        latest_telemetry=latest,
+    )
+
+
+def _active_session(db: Session) -> MonitoringSession | None:
+    return db.execute(
+        select(MonitoringSession)
+        .where(MonitoringSession.status.in_(["running", "paused"]))
+        .order_by(MonitoringSession.created_at.desc())
+        .limit(1)
+    ).scalars().first()

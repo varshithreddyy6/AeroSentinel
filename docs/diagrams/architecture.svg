@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 680" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#1E4D7B"/>
+    </marker>
+  </defs>
+  <style>
+    .box { fill: #ffffff; stroke: #1E4D7B; stroke-width: 2; rx: 10; }
+    .layer-label { fill: #16324F; font-size: 16px; font-weight: 700; }
+    .box-text { fill: #1A2332; font-size: 13px; }
+    .sub-text { fill: #44546A; font-size: 11px; }
+    .arrow-label { fill: #1E4D7B; font-size: 11px; font-weight: 600; }
+  </style>
+
+  <rect x="0" y="0" width="960" height="680" fill="#F6F8FB"/>
+  <text x="480" y="34" text-anchor="middle" class="layer-label" font-size="22">Drone Security Analyst — System Architecture</text>
+
+  <!-- Browser layer -->
+  <rect x="40" y="70" width="880" height="110" rx="12" fill="#EEF3F8" stroke="#1E4D7B" stroke-width="2"/>
+  <text x="60" y="98" class="layer-label" font-size="14">Browser — React SPA</text>
+  <text x="60" y="124" class="box-text">React + TypeScript + Vite + Tailwind · React Router · TanStack Query · Recharts · Lucide</text>
+  <text x="60" y="146" class="sub-text">Hub-and-spoke navigation: Landing → Sign-in → Features Hub → Feature Workspace → Back to Hub</text>
+
+  <!-- Arrow -->
+  <line x1="480" y1="180" x2="480" y2="210" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="490" y="198" class="arrow-label">/api/* (Vite proxy)</text>
+
+  <!-- Backend layer -->
+  <rect x="40" y="210" width="880" height="210" rx="12" fill="#ffffff" stroke="#1E4D7B" stroke-width="2"/>
+  <text x="60" y="238" class="layer-label" font-size="14">FastAPI App (single process)</text>
+
+  <rect x="60" y="252" width="410" height="62" class="box"/>
+  <text x="72" y="274" class="box-text" font-weight="700">API Layer</text>
+  <text x="72" y="292" class="sub-text">auth · dashboard · monitoring · videos · frames · events · alerts · telemetry · analyst</text>
+
+  <rect x="490" y="252" width="410" height="62" class="box"/>
+  <text x="502" y="274" class="box-text" font-weight="700">Service Layer</text>
+  <text x="502" y="292" class="sub-text">video_processor · vision_analyzer · event_correlator · alert_engine · context_manager · summarizers</text>
+
+  <rect x="60" y="328" width="410" height="62" class="box"/>
+  <text x="72" y="350" class="box-text" font-weight="700">Agent Layer</text>
+  <text x="72" y="368" class="sub-text">analyst_agent (ReAct planner) · tools: FTS search · events · alerts · telemetry · summary</text>
+
+  <rect x="490" y="328" width="410" height="62" class="box"/>
+  <text x="502" y="350" class="box-text" font-weight="700">Simulation Layer</text>
+  <text x="502" y="368" class="sub-text">telemetry_simulator (threaded) · scenarios (deterministic demos)</text>
+
+  <!-- Arrow -->
+  <line x1="480" y1="420" x2="480" y2="450" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="490" y="440" class="arrow-label">SQLAlchemy ORM</text>
+
+  <!-- DB layer -->
+  <rect x="40" y="450" width="880" height="90" rx="12" fill="#EEF3F8" stroke="#1E4D7B" stroke-width="2"/>
+  <text x="60" y="478" class="layer-label" font-size="14">SQLite (WAL mode)</text>
+  <text x="60" y="504" class="box-text">10 ORM tables: User · MonitoringSession · Video · Frame · DetectedObject · Event · Alert · Telemetry · AgentConversation · AgentMessage</text>
+  <text x="60" y="526" class="sub-text">frames_fts (FTS5 index over caption / object_descriptions / location) + sync triggers</text>
+
+  <!-- Arrow -->
+  <line x1="480" y1="540" x2="480" y2="570" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="490" y="562" class="arrow-label">file paths</text>
+
+  <!-- Filesystem -->
+  <rect x="40" y="570" width="880" height="70" rx="12" fill="#ffffff" stroke="#1E4D7B" stroke-width="2"/>
+  <text x="60" y="598" class="layer-label" font-size="14">Filesystem</text>
+  <text x="60" y="622" class="box-text">data/videos (uploads) · data/frames (extracted frames) · data/demo_scenarios · data/database (SQLite)</text>
+</svg>

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif">
+  <defs>
+    <marker id="arrow3" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#1E4D7B"/>
+    </marker>
+  </defs>
+  <style>
+    .node { fill: #ffffff; stroke: #1E4D7B; stroke-width: 2; }
+    .hub { fill: #16324F; stroke: #16324F; }
+    .hub-text { fill: #ffffff; font-size: 14px; font-weight: 700; }
+    .node-text { fill: #1A2332; font-size: 13px; font-weight: 600; }
+    .sub-text { fill: #44546A; font-size: 11px; }
+    .title { fill: #16324F; font-size: 22px; font-weight: 700; }
+    .arrow-label { fill: #1E4D7B; font-size: 10px; font-weight: 600; }
+    .feature { fill: #EEF3F8; stroke: #1E4D7B; stroke-width: 1.5; }
+  </style>
+
+  <rect x="0" y="0" width="960" height="460" fill="#F6F8FB"/>
+  <text x="480" y="34" text-anchor="middle" class="title">User Journey — Hub-and-Spoke Navigation</text>
+
+  <!-- Landing -->
+  <rect x="40" y="90" width="150" height="70" class="node"/>
+  <text x="60" y="118" class="node-text">Landing Page</text>
+  <text x="60" y="140" class="sub-text">hero + Get Started CTA</text>
+
+  <line x1="190" y1="125" x2="230" y2="125" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow3)"/>
+  <text x="198" y="118" class="arrow-label">navigate</text>
+
+  <!-- Sign-in -->
+  <rect x="230" y="90" width="150" height="70" class="node"/>
+  <text x="250" y="118" class="node-text">Sign In</text>
+  <text x="250" y="140" class="sub-text">demo credentials</text>
+
+  <line x1="380" y1="125" x2="420" y2="125" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow3)"/>
+  <text x="388" y="118" class="arrow-label">authenticated</text>
+
+  <!-- Features Hub (center) -->
+  <rect x="420" y="60" width="180" height="130" class="hub"/>
+  <text x="510" y="98" text-anchor="middle" class="hub-text">Features Hub</text>
+  <text x="510" y="120" text-anchor="middle" class="hub-text" font-size="12">12 feature cards</text>
+  <text x="510" y="140" text-anchor="middle" class="sub-text" fill="#BFD3E6">central navigation</text>
+
+  <!-- Feature workspace -->
+  <rect x="660" y="90" width="260" height="70" class="node"/>
+  <text x="680" y="118" class="node-text">Feature Workspace</text>
+  <text x="680" y="140" class="sub-text">e.g. Live Monitoring · Video Analysis</text>
+
+  <line x1="600" y1="125" x2="658" y2="125" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow3)"/>
+  <text x="608" y="118" class="arrow-label">open feature</text>
+
+  <!-- Return arrow -->
+  <path d="M790 160 C 790 240, 600 240, 600 190" fill="none" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow3)" stroke-dasharray="6 4"/>
+  <text x="640" y="250" class="arrow-label">Back to Features</text>
+
+  <!-- Feature list under hub -->
+  <text x="420" y="230" class="sub-text" font-weight="700" fill="#16324F">All 12 feature workspaces:</text>
+  <rect x="420" y="242" width="880" height="170" class="feature" rx="8"/>
+  <text x="435" y="266" class="sub-text">1. Live Drone Monitoring        2. Video Analysis          3. Telemetry Dashboard</text>
+  <text x="435" y="288" class="sub-text">4. Event Detection              5. Event Summaries         6. Security Alerts</text>
+  <text x="435" y="310" class="sub-text">7. Frame Explorer               8. AI Security Analyst     9. Video Summaries</text>
+  <text x="435" y="332" class="sub-text">10. Demo Scenarios              11. System Analytics      12. System Info</text>
+
+  <text x="435" y="378" class="sub-text">No permanent all-features sidebar — every feature is reached through the hub and left via "Back to Features".</text>
+  <text x="435" y="400" class="sub-text">Each card navigates to a real, working page; no cards for unimplemented features.</text>
+</svg>

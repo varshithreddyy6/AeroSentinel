@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Scalability — AeroSentinel</title>
+<style>
+  :root{
+    --navy-950:#050E22; --navy-900:#0A1E3F; --navy-700:#16396B;
+    --brand:#2B62E0; --brand-600:#1D4ED8; --canvas:#F5F7FB; --ink:#0F172A; --muted:#64748B;
+    --line:#E2E8F0; --card:#FFFFFF; --green:#16A34A;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--canvas);color:var(--ink);line-height:1.6}
+  .topbar{background:var(--navy-950);color:#fff;padding:14px 40px;display:flex;align-items:center;justify-content:space-between}
+  .topbar .brand{font-weight:700;font-size:18px;letter-spacing:-.02em}
+  .topbar .brand span{color:var(--brand)}
+  .topbar .tag{font-size:12px;color:#94A3B8;text-transform:uppercase;letter-spacing:.12em}
+  .wrap{max-width:920px;margin:0 auto;padding:48px 24px 80px}
+  .hero{background:linear-gradient(135deg,var(--navy-900),var(--navy-700));color:#fff;border-radius:20px;padding:44px 40px;margin-bottom:32px}
+  .hero .kicker{color:var(--brand);font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;margin-bottom:10px}
+  .hero h1{font-size:30px;font-weight:700;letter-spacing:-.02em;margin-bottom:12px}
+  .hero p{color:#C7D2E8;font-size:16px;max-width:720px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin-bottom:24px}
+  .card h2{font-size:18px;font-weight:700;margin-bottom:6px;color:var(--navy-900)}
+  .card .sub{color:var(--muted);font-size:14px;margin-bottom:18px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line)}
+  th{background:#F8FAFC;color:var(--navy-900);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
+  td{color:#475569}
+  tr:last-child td{border-bottom:none}
+  .tag-green{color:var(--green);font-weight:600}
+  .note{background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:16px 20px;font-size:14px;color:#166534;margin-top:8px}
+  .foot{text-align:center;color:var(--muted);font-size:13px;margin-top:24px}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">Aero<span>Sentinel</span></div>
+    <div class="tag">Scalability Benchmark</div>
+  </div>
+  <div class="wrap">
+    <div class="hero">
+      <div class="kicker">Scalability</div>
+      <h1>Frame indexing at scale</h1>
+      <p>The frame index was benchmarked across four data sizes using the production code paths — the same SQLite FTS5 triggers and models. Full-text search latency stays flat as data grows, because the inverted index resolves by term rather than scanning the whole corpus.</p>
+    </div>
+
+    <div class="card">
+      <h2>Insert throughput &amp; search latency</h2>
+      <div class="sub">Measured insert throughput and FTS5 search / dashboard latency at four scales.</div>
+      <table>
+        <thead>
+          <tr><th>Scale (frames)</th><th>Insert throughput</th><th>FTS5 search p50</th><th>FTS5 search p95</th><th>Dashboard p50</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>1,000</td><td>2,033 fps</td><td>7.6 ms</td><td>15.3 ms</td><td>0.30 ms</td></tr>
+          <tr><td>5,000</td><td>822 fps</td><td>7.4 ms</td><td>14.4 ms</td><td>0.27 ms</td></tr>
+          <tr><td>10,000</td><td>312 fps</td><td>7.4 ms</td><td>14.5 ms</td><td>0.26 ms</td></tr>
+          <tr><td>25,000</td><td>140 fps</td><td class="tag-green">7.4 ms</td><td class="tag-green">14.0 ms</td><td class="tag-green">0.27 ms</td></tr>
+        </tbody>
+      </table>
+      <div class="note"><strong>Result:</strong> Search latency stays flat (~7 ms p50) across all scales — the inverted index is O(term), not O(corpus). Insert throughput decreases at larger scales because every insert maintains the FTS5 index via triggers, a documented trade-off of trigger-synced full-text indexing on SQLite.</div>
+    </div>
+
+    <div class="foot">AeroSentinel · scalability experiment · real benchmark, not fabricated</div>
+  </div>
+</body>
+</html>

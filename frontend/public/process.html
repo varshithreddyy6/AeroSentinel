@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Development Process — AeroSentinel</title>
+<style>
+  :root{
+    --navy-950:#050E22; --navy-900:#0A1E3F; --navy-800:#0E2A52; --navy-700:#16396B;
+    --brand:#2B62E0; --brand-600:#1D4ED8; --canvas:#F5F7FB; --ink:#0F172A; --muted:#64748B;
+    --line:#E2E8F0; --card:#FFFFFF; --green:#16A34A;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--canvas);color:var(--ink);line-height:1.6}
+  .topbar{background:var(--navy-950);color:#fff;padding:14px 40px;display:flex;align-items:center;justify-content:space-between}
+  .topbar .brand{font-weight:700;font-size:18px;letter-spacing:-.02em}
+  .topbar .brand span{color:var(--brand)}
+  .topbar .tag{font-size:12px;color:#94A3B8;text-transform:uppercase;letter-spacing:.12em}
+  .wrap{max-width:920px;margin:0 auto;padding:48px 24px 80px}
+  .hero{background:linear-gradient(135deg,var(--navy-900),var(--navy-700));color:#fff;border-radius:20px;padding:44px 40px;margin-bottom:32px}
+  .hero .kicker{color:var(--brand);font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;margin-bottom:10px}
+  .hero h1{font-size:32px;font-weight:700;letter-spacing:-.02em;margin-bottom:12px}
+  .hero p{color:#C7D2E8;font-size:16px;max-width:680px}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin-bottom:20px}
+  .step .num{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:var(--navy-900);color:#fff;font-weight:700;font-size:15px;margin-bottom:14px}
+  .step h2{font-size:19px;font-weight:700;margin-bottom:8px;color:var(--navy-900)}
+  .step p{color:#475569;font-size:15px;margin-bottom:12px}
+  .prompt{background:var(--navy-950);color:#E2E8F0;border-radius:12px;padding:16px 20px;font-family:'SF Mono',Consolas,'Courier New',monospace;font-size:13.5px;line-height:1.7;border-left:3px solid var(--brand);margin:12px 0}
+  .prompt .lbl{color:var(--brand);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.1em;display:block;margin-bottom:6px;font-family:'Inter',sans-serif}
+  .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .tag-chip{background:#EEF2FF;color:var(--brand-600);border-radius:20px;padding:5px 14px;font-size:12.5px;font-weight:600}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+  .mini{background:#F8FAFC;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .mini h3{font-size:14px;color:var(--navy-900);margin-bottom:6px}
+  .mini p{font-size:13px;color:#64748B}
+  .foot{text-align:center;color:var(--muted);font-size:13px;margin-top:28px}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">Aero<span>Sentinel</span></div>
+    <div class="tag">Development Process</div>
+  </div>
+  <div class="wrap">
+    <div class="hero">
+      <div class="kicker">The Process</div>
+      <h1>How the Drone Security Analyst was built</h1>
+      <p>A look at the thinking, prompts, and AI-assisted workflow behind the prototype — before we walk through the finished, running system.</p>
+    </div>
+
+    <div class="step">
+      <div class="num">1</div>
+      <h2>Break the problem down</h2>
+      <p>The first move was decomposing the assignment: an agent that watches a property through a docked drone, taking in both telemetry and video, detecting objects and events, and raising alerts. Before writing code, I framed the core pieces and prompted an AI assistant to sketch the architecture.</p>
+      <div class="prompt">
+        <span class="lbl">First prompt — architecture</span>
+        "Design a simple system architecture for a Drone Security Analyst Agent that ingests drone telemetry and a video feed, detects objects and activities, logs events, raises rule-based alerts, and indexes video frames for time/object queries. Suggest the data pipeline, storage, and alerting. Sanity-check my thinking."
+      </div>
+      <div class="tags"><span class="tag-chip">AI-assisted design</span><span class="tag-chip">Architecture validation</span></div>
+    </div>
+
+    <div class="step">
+      <div class="num">2</div>
+      <h2>Generate and refine components</h2>
+      <p>With the architecture validated, I used AI to generate the core functional components — the vision analysis logic and the alert-rule engine — then reviewed, customized, and corrected them rather than using the output verbatim. This kept the code grounded in the actual domain rules.</p>
+      <div class="prompt">
+        <span class="lbl">Component prompt — vision & alert rules</span>
+        "Generate the object/activity detection logic and the security alert rules for a drone security agent. Detect vehicles and people, generate contextual event descriptions, and define rules for loitering at the main gate at midnight and repeated vehicle sightings."
+      </div>
+      <div class="grid2">
+        <div class="mini"><h3>Generated</h3><p>Detection logic, rule definitions, event extraction scaffolding.</p></div>
+        <div class="mini"><h3>Customized</h3><p>Domain rules tuned to property scenarios; outputs reviewed and tested, not taken verbatim.</p></div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">3</div>
+      <h2>Learn and build the index</h2>
+      <p>Frame-by-frame indexing was new to me. I used AI to learn SQLite's full-text search (FTS5), then built a trigger-synced index so every frame's caption, objects, and location stay searchable by time and by object — no manual re-indexing.</p>
+      <div class="prompt">
+        <span class="lbl">Learning prompt — frame indexing</span>
+        "I'm unfamiliar with frame indexing and full-text search. Explain SQLite FTS5 and how to build a trigger-synced index over video frames so they can be queried by timestamp and by detected object."
+      </div>
+      <div class="tags"><span class="tag-chip">New technology</span><span class="tag-chip">FTS5 index</span></div>
+    </div>
+
+    <div class="step">
+      <div class="num">4</div>
+      <h2>Test the behaviour</h2>
+      <p>AI helped author the test cases that check real behaviour: a truck logged correctly, a person detected, a midnight loitering alert raised, repeated-vehicle detection, and time/object queries. Every generated component was tested and refined until green.</p>
+      <div class="prompt">
+        <span class="lbl">Testing prompt</span>
+        "Write test cases for this drone security agent: verify trucks are logged, people are detected, timestamps and locations are recorded, frame indexing works, searches by object and time work, and a midnight loitering alert is raised — plus a negative case where no alert fires."
+      </div>
+      <div class="tags"><span class="tag-chip">AI-assisted QA</span><span class="tag-chip">104 automated tests</span></div>
+    </div>
+
+    <div class="foot">Process walkthrough · AeroSentinel Drone Security Analyst · next: the live demo</div>
+  </div>
+</body>
+</html>
