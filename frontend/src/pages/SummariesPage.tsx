@@ -26,10 +26,16 @@ export default function SummariesPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: sessions, loading } = useAsync<MonitoringSession[]>(
+  const { data: sessions, loading, error: fetchError, refetch, clearError: clearFetchError } = useAsync<MonitoringSession[]>(
     () => api.get("/monitoring/sessions").then((r) => r.data),
     []
   );
+
+  // F-13: surface session-load failures distinctly from the empty state.
+  const loadError = fetchError ?? error;
+  const sourceSession = summary
+    ? (sessions ?? []).find((session) => session.id === summary.session_id)
+    : undefined;
 
   const generate = async () => {
     if (!sessionId) return;
@@ -49,10 +55,10 @@ export default function SummariesPage() {
     <div>
       <PageHeader
         title="Video Summarization"
-        description="Concise, factual summaries of monitoring sessions, generated from stored events, observations and telemetry - never from generic templates."
+        description="Concise summaries derived from the selected session’s stored frames, events, alerts and telemetry; the source session and generator are shown with the result."
       />
 
-      {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => setError(null)} /></div>}
+      {loadError && <div className="mb-4"><ErrorBanner message={loadError} onDismiss={() => { setError(null); clearFetchError(); }} /></div>}
 
       <div className="card mb-6 p-5">
         <label className="text-sm font-medium text-ink-700">Monitoring session</label>
@@ -83,8 +89,11 @@ export default function SummariesPage() {
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-brand-600" />
             <h2 className="font-display text-xl font-semibold">Session summary</h2>
-            <Badge tone="neutral">{summary.generator}</Badge>
+            <Badge tone="info">Provider: {summary.generator}</Badge>
           </div>
+          <p className="mt-2 text-xs text-ink-500">
+            Source session: <span className="font-medium text-ink-700">{sourceSession?.name ?? "Selected stored session"}</span>
+          </p>
           <p className="mt-3 leading-relaxed text-ink-700">{summary.summary}</p>
 
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

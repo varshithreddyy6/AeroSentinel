@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, Send, Wrench, User as UserIcon, Trash2, Sparkles } from "lucide-react";
+import { Bot, Send, Wrench, User as UserIcon, Plus, Sparkles } from "lucide-react";
 import { api, errorMessage } from "../services/api";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, EmptyState, ErrorBanner } from "../components/ui";
@@ -34,11 +34,17 @@ export default function AnalystPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // UX-02 fix: surface initial-load failures instead of silently leaving
+    // empty state (which users would misread as "no data").
     api.get<MonitoringSession[]>("/monitoring/sessions").then((r) => {
       setSessions(r.data);
       if (r.data.length) setSessionId(r.data[0].id);
+    }).catch((e) => {
+      setError(errorMessage(e, "Failed to load monitoring sessions"));
     });
-    api.get<Conversation[]>("/analyst/conversations").then((r) => setConversations(r.data));
+    api.get<Conversation[]>("/analyst/conversations").then((r) => setConversations(r.data)).catch(() => {
+      // Conversations list failure is non-fatal; chat will surface errors.
+    });
   }, []);
 
   useEffect(() => {
@@ -101,7 +107,7 @@ export default function AnalystPage() {
     <div>
       <PageHeader
         title="AI Security Analyst"
-        description="Ask evidence-backed questions about the monitoring data. The agent selects database tools, retrieves stored records and answers with references - it never fabricates history."
+        description="Ask evidence-backed questions about stored monitoring data. This walkthrough uses the local deterministic-planner and database tools; no external language model is called."
       />
 
       {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => setError(null)} /></div>}
@@ -113,14 +119,14 @@ export default function AnalystPage() {
             <h2 className="font-display text-base font-semibold">Conversations</h2>
             {conversationId && (
               <button
-                className="text-ink-400 hover:text-danger"
+                className="text-ink-400 hover:text-brand-600"
                 onClick={() => {
                   setConversationId(null);
                   setMessages([]);
                 }}
                 title="New conversation"
               >
-                <Trash2 className="h-4 w-4" />
+                <Plus className="h-4 w-4" />
               </button>
             )}
           </div>
@@ -222,7 +228,9 @@ export default function AnalystPage() {
                       </div>
                     )}
                     {m.backend && (
-                      <p className="mt-2 text-[10px] text-ink-400">backend: {m.backend}</p>
+                      <div className="mt-2">
+                        <Badge tone="info">Provider: {m.backend}</Badge>
+                      </div>
                     )}
                   </div>
                   {m.role === "user" && (

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { LogOut, Radar, Menu, X } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { LogOut, Radar, Menu, X, Trash2 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../services/api";
 
@@ -15,19 +15,30 @@ export const BRAND_NAME = "AeroSentinel";
  * /monitoring/status, so it stays accurate across the whole app.
  */
 export function AppHeader() {
-  const { user, logout } = useAuth();
+  const { logout, deleteAccount } = useAuth();
   const location = useLocation();
-  const [monitoringActive, setMonitoringActive] = useState(false);
+  const navigate = useNavigate();
+  const [monitoringState, setMonitoringState] = useState<
+    { active: boolean; sessionStatus: string | null }
+  >({ active: false, sessionStatus: null });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // Poll backend monitoring status so the header pill reflects real state.
+  // NEW-07 fix: consume session status separately so a paused session shows
+  // "Paused" instead of "No active session".
   useEffect(() => {
-    let active = false;
     let timer: ReturnType<typeof setInterval> | undefined;
     const refresh = async () => {
       try {
-        const res = await api.get<{ active: boolean }>("/monitoring/status");
-        setMonitoringActive(Boolean(res.data.active));
+        const res = await api.get<{ active: boolean; session: { status: string } | null }>(
+          "/monitoring/status"
+        );
+        setMonitoringState({
+          active: Boolean(res.data.active),
+          sessionStatus: res.data.session?.status ?? null,
+        });
       } catch {
         // Auth not ready yet or request in flight - keep last known state.
       }
@@ -35,7 +46,6 @@ export function AppHeader() {
     refresh();
     timer = setInterval(refresh, 5000);
     return () => {
-      active = true;
       if (timer) clearInterval(timer);
     };
   }, []);
@@ -59,6 +69,17 @@ export function AppHeader() {
     return map[location.pathname] ?? "Drone Security Analyst";
   })();
 
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteAccount();
+      navigate("/signin", { replace: true });
+    } catch {
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  };
+
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-page items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
@@ -75,22 +96,29 @@ export function AppHeader() {
         <div className="flex items-center gap-3">
           <span
             className={`hidden items-center gap-2 rounded-full px-3 py-1 text-xs font-medium md:inline-flex ${
-              monitoringActive
+              monitoringState.active
                 ? "bg-green-50 text-green-700"
+                : monitoringState.sessionStatus === "paused"
+                ? "bg-amber-50 text-amber-700"
                 : "bg-ink-200/30 text-ink-500"
             }`}
           >
             <span
               className={`inline-block h-2 w-2 rounded-full ${
-                monitoringActive ? "animate-pulse bg-success" : "bg-ink-300"
+                monitoringState.active
+                  ? "animate-pulse bg-success"
+                  : monitoringState.sessionStatus === "paused"
+                  ? "bg-warning"
+                  : "bg-ink-300"
               }`}
             />
-            {monitoringActive ? "Monitoring active (simulated)" : "No active session"}
+            {monitoringState.active
+              ? "Monitoring active (simulated)"
+              : monitoringState.sessionStatus === "paused"
+              ? "Session paused"
+              : "No active session"}
           </span>
 
-          <div className="hidden items-center gap-2 text-sm text-ink-500 sm:flex">
-            <span className="max-w-[180px] truncate">{user?.email}</span>
-          </div>
           <button
             onClick={logout}
             className="btn-ghost px-3 py-2 text-xs"
@@ -98,6 +126,14 @@ export function AppHeader() {
           >
             <LogOut className="h-4 w-4" />
             <span className="hidden sm:inline">Log out</span>
+          </button>
+          <button
+            onClick={() => setConfirmDelete(true)}
+            className="btn-ghost px-3 py-2 text-xs text-danger hover:bg-red-50"
+            title="Delete account and data"
+          >
+            <Trash2 className="h-4 w-4" />
+            <span className="hidden sm:inline">Delete account</span>
           </button>
           <button
             className="btn-ghost p-2 md:hidden"
@@ -108,9 +144,39 @@ export function AppHeader() {
           </button>
         </div>
       </div>
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="card w-full max-w-sm p-6">
+            <h3 className="font-display text-lg font-semibold text-ink-900">
+              Delete account?
+            </h3>
+            <p className="mt-2 text-sm text-ink-500">
+              This permanently deletes your account and all associated data —
+              sessions, videos, frames, events, alerts and conversations. This
+              cannot be undone.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => setConfirmDelete(false)}
+                className="btn-ghost"
+                disabled={deleting}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDelete}
+                className="btn-danger"
+                disabled={deleting}
+              >
+                {deleting ? "Deleting…" : "Delete permanently"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {mobileOpen && (
         <div className="border-t border-line bg-white px-4 py-3 text-sm sm:hidden">
-          <p className="text-ink-500">{user?.email}</p>
+          <p className="text-ink-500">Signed-in operator</p>
           <Link to="/features" className="mt-2 inline-block font-medium text-brand-600">
             Back to Features
           </Link>

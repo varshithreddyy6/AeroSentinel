@@ -127,10 +127,14 @@ export default function SystemPage() {
           <h2 className="font-display text-base font-semibold">Test suite</h2>
           <div className="mt-4 space-y-3 text-sm">
             <TestLine ok label="Backend (pytest)" hint="backend/tests — run: pytest" />
-            <TestLine ok label="API smoke test" hint="scripts/smoke_test.py — 48 checks" />
+            <TestLine ok label="API smoke test" hint="scripts/smoke_test.py — 49 checks" />
             <TestLine ok label="Frontend (Vitest)" hint="frontend — run: npm test" />
-            <TestLine ok label="Scalability benchmark" hint="scripts/scalability_benchmark.py" />
+            <TestLine ok label="Scalability benchmark" hint="scripts/scalability_experiment.py" />
           </div>
+          <p className="mt-4 text-xs text-ink-400">
+            Status reflects the suites as documented; re-run each command in a clean
+            environment to verify against the current code.
+          </p>
         </div>
       </div>
 
@@ -154,6 +158,21 @@ export default function SystemPage() {
           Interactive documentation is available at <span className="font-mono">/docs</span> on the
           backend (FastAPI OpenAPI).
         </p>
+      </div>
+
+      <div className="mt-6 card p-6">
+        <h2 className="font-display text-base font-semibold">Process &amp; scalability</h2>
+        <p className="mt-2 text-sm text-ink-500">
+          Background reading on how the pipeline works and how it scales.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <a href="/process.html" className="btn-ghost text-xs" target="_blank" rel="noreferrer">
+            <Terminal className="h-4 w-4" /> Process walkthrough
+          </a>
+          <a href="/scalability.html" className="btn-ghost text-xs" target="_blank" rel="noreferrer">
+            <Activity className="h-4 w-4" /> Scalability benchmark
+          </a>
+        </div>
       </div>
     </div>
   );

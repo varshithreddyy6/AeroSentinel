@@ -1,10 +1,13 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 import { AppHeader } from "./layouts/AppHeader";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import LandingPage from "./pages/LandingPage";
 import SignInPage from "./pages/SignInPage";
+import NotFoundPage from "./pages/NotFoundPage";
 import FeaturesPage from "./pages/FeaturesPage";
 import MonitoringPage from "./pages/MonitoringPage";
+import MissionControlPage from "./pages/MissionControlPage";
+import LiveOperationsPage from "./pages/LiveOperationsPage";
 import VideoAnalysisPage from "./pages/VideoAnalysisPage";
 import TelemetryPage from "./pages/TelemetryPage";
 import EventsPage from "./pages/EventsPage";
@@ -48,6 +51,26 @@ export default function App() {
           <ProtectedRoute>
             <Workspace>
               <MonitoringPage />
+            </Workspace>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/mission-control"
+        element={
+          <ProtectedRoute>
+            <Workspace>
+              <MissionControlPage />
+            </Workspace>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/live-operations"
+        element={
+          <ProtectedRoute>
+            <Workspace>
+              <LiveOperationsPage />
             </Workspace>
           </ProtectedRoute>
         }
@@ -162,7 +185,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

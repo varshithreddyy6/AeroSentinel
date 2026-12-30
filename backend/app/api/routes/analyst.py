@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.agent.analyst_agent import analyst_agent
+from app.agent.langchain_agent import langchain_agent as analyst_agent
 from app.core.deps import get_current_user
 from app.database.db import get_db
 from app.database.models import User
@@ -32,7 +32,11 @@ def chat(payload: ChatRequest, db: Session = Depends(get_db), user: User = Depen
 
 @router.post("/summarize")
 def summarize(payload: SummarizeRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return summarize_session(db, payload.session_id)
+    # H3: 404 for a non-existent (or foreign) session instead of a fabricated summary.
+    try:
+        return summarize_session(db, payload.session_id, user_id=user.id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Session not found")
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

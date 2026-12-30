@@ -1,4 +1,4 @@
-# FlytBase Drone Security Analyst — Feature Specification
+# AeroSentinel Drone Security Analyst — Feature Specification
 
 This document specifies the functional scope of the Drone Security Analyst
 agent, the mapping of every feature to the requirements, and the acceptance
@@ -15,8 +15,10 @@ Build a working, locally-deployable **Drone Security Analyst Agent** that:
 5. Provides an AI analyst that answers operator questions over the actual
    database with evidence.
 
-All simulated data is explicitly labelled; no fabricated confidence scores or
-experimental results.
+All simulated data is explicitly labelled. The application does not fabricate
+confidence values or experimental results; any confidence field returned by
+Gemini is model-reported, uncalibrated, and not an independently measured
+probability.
 
 ## 2. Functional requirements
 
@@ -28,11 +30,11 @@ experimental results.
   works, and protected routes are blocked after logout.
 
 ### FR-2 Hub-and-spoke navigation
-- A central **Features Hub** lists all 12 features as cards.
+- A central **Features Hub** lists all 14 feature workspaces as cards.
 - Each card navigates to a **real, working** feature workspace.
 - Every workspace has a **"Back to Features"** control. There is **no
   permanent all-features sidebar.**
-- **Acceptance:** all 12 cards are present; every card target route renders and
+- **Acceptance:** all 14 cards are present; every card target route renders and
   functions; navigation returns to the hub.
 
 ### FR-3 Live drone monitoring (simulated)
@@ -58,7 +60,9 @@ experimental results.
   misrepresented as VLM output.
 
 ### FR-6 Frame indexing (cross-domain)
-- Frames, detected objects and telemetry are indexed.
+- Frames and detected objects are indexed in the SQLite database and in FTS5;
+  telemetry is stored/queryable by session and time, and can be correlated with
+  frame timestamps in the patrol timeline.
 - **FTS5** full-text index over captions, object descriptions and locations,
   kept in sync via triggers.
 - **Acceptance:** `/api/frames/search` returns `match_type: "fts"` results;
@@ -91,11 +95,14 @@ experimental results.
 ### FR-10 AI analyst agent
 - Natural-language questions answered over the database via tools (FTS search,
   events, alerts, telemetry, summaries).
+- Recommendation questions retrieve the recommended action stored with the
+  applicable rule-generated alert; the agent must not invent an action.
 - Tool calls are shown for transparency.
-- When evidence is missing, the analyst states that it is missing — it does not
-  fabricate.
-- **Acceptance:** asking "which alerts were raised" returns an evidence-backed
-  answer; the UI shows the tool calls used.
+- The default offline deterministic planner reports missing evidence rather
+  than inventing observations. The optional hosted LLM uses the same database
+  tools, but its generated prose must be checked against returned evidence.
+- **Acceptance:** with the default planner, asking "which alerts were raised"
+  returns an evidence-backed answer; the UI shows the tool calls used.
 
 ### FR-11 Video / session summarization
 - Generate a structured summary of a session: frames processed, event counts,
@@ -111,8 +118,10 @@ experimental results.
 ### FR-13 Demo scenarios
 - Five deterministic scenarios (A–E) that exercise the full pipeline without a
   physical drone, each with a documented expected outcome.
+- Load a scenario into a new session or reuse an existing monitoring session so
+  scenario evidence can be reviewed alongside video and telemetry.
 - **Acceptance:** each scenario loads (201) and produces the expected
-  events/alerts.
+  events/alerts; a selected existing session ID is preserved.
 
 ### FR-14 Analytics & system info
 - Analytics dashboard: stat cards, object distribution, recent alerts,
@@ -120,14 +129,29 @@ experimental results.
 - System page: health, active config, test-suite status, API surface.
 - **Acceptance:** pages render with live data.
 
+### FR-15 Mission Control replay
+- Present a session's indexed frames, telemetry, event markers, drone position,
+  and evidence on a shared mission clock.
+- Support stepping, playback, and seeking to a timestamp or event marker.
+- **Acceptance:** selecting a session with indexed frames loads its timeline;
+  stepping or seeking updates the visible frame and closest preceding telemetry.
+
+### FR-16 Simulated Live Operations
+- Replay a prerecorded video through the frame-analysis pipeline and pair it
+  with explicitly simulated telemetry, mission state, incidents, and tracks.
+- Support patrol start, pause, resume, stop, and reset, with stream access
+  scoped to the authenticated session.
+- **Acceptance:** state transitions and emitted frame/telemetry records are
+  visible; the UI labels the stream prerecorded and simulated.
+
 ## 3. Non-functional requirements
 
 | Area | Requirement |
 |------|-------------|
 | Persistence | All records DB-backed, survive restart |
-| Honesty | Simulated data labelled; no fabricated confidences/results |
+| Honesty | Simulated data labelled; no app-invented confidences/results; Gemini confidence fields are marked model-reported and uncalibrated |
 | Security | Password hashing (PBKDF2), signed tokens, auth on all data routes |
-| Performance | FTS5 search < 20ms p95 at 25k frames (measured: ~14ms p95) |
+| Performance | FTS5 search < 50ms p95 target at 25k frames (latest isolated run: 23.008ms; prior corrected run: 16.661ms; earlier recorded run: 37.286ms; exact row-count checked; hardware/load-dependent; no SLA implied) |
 | Deployment | Local, self-contained; modular monolith; no vector DB required |
 
 ## 4. Feature-to-code mapping
@@ -135,14 +159,16 @@ experimental results.
 | Feature | Frontend page | Backend endpoints |
 |---------|--------------|-------------------|
 | Live Drone Monitoring | `MonitoringPage.tsx` | `/api/monitoring/*` |
+| Mission Control | `MissionControlPage.tsx` | `/api/patrol/{session_id}/timeline`, `/tracks`, `/acknowledge-event` |
+| Live Operations | `LiveOperationsPage.tsx` | `/api/patrol-stream/*`, `/api/events`, `/api/telemetry` |
 | Video Analysis | `VideoAnalysisPage.tsx` | `/api/videos/*` |
-| Telemetry Dashboard | `TelemetryPage.tsx` | `/api/telemetry/*`, `/api/monitoring/status` |
-| Event Detection | `EventsPage.tsx` | `/api/events/*` |
-| Event Summaries | `EventSummariesPage.tsx` | `/api/events/{id}/summary` |
+| Telemetry Monitoring | `TelemetryPage.tsx` | `/api/telemetry/*`, `/api/monitoring/status` |
+| Event Detection & Activity Logs | `EventsPage.tsx` | `/api/events/*` |
 | Security Alerts | `AlertsPage.tsx` | `/api/alerts/*` |
-| Frame Explorer | `FrameExplorerPage.tsx` | `/api/frames/search` |
+| Frame Explorer & Search | `FrameExplorerPage.tsx` | `/api/frames/search` |
 | AI Security Analyst | `AnalystPage.tsx` | `/api/analyst/chat`, `/conversations` |
-| Video Summaries | `SummariesPage.tsx` | `/api/analyst/summarize` |
+| Contextual Event Summaries | `EventSummariesPage.tsx` | `/api/events/{id}/summary` |
+| Video Summarization | `SummariesPage.tsx` | `/api/analyst/summarize` |
 | Demo Scenarios | `DemoScenariosPage.tsx` | `/api/videos/simulate` |
 | System Analytics | `AnalyticsPage.tsx` | `/api/dashboard/summary` |
-| System Info | `SystemPage.tsx` | `/api/health`, OpenAPI |
+| Testing & System Information | `SystemPage.tsx` | `/api/health`, OpenAPI |

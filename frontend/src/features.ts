@@ -11,6 +11,7 @@ import {
   FlaskConical,
   BarChart3,
   ShieldCheck,
+  Plane,
   type LucideIcon,
 } from "lucide-react";
 
@@ -34,6 +35,26 @@ export const FEATURES: FeatureDef[] = [
     icon: Radar,
     category: "Monitoring & Intelligence",
     status: "Simulated telemetry",
+  },
+  {
+    id: "mission-control",
+    title: "Mission Control",
+    description:
+      "Integrated patrol replay: video frames, drone telemetry, site map, incidents and timeline synchronized to a single mission clock.",
+    path: "/mission-control",
+    icon: Plane,
+    category: "Monitoring & Intelligence",
+    status: "Simulated patrol replay",
+  },
+  {
+    id: "live-operations",
+    title: "Live Operations",
+    description:
+      "Simulated live patrol: real frame-by-frame video analysis with synchronized telemetry, mission state machine, incident stream and object tracks.",
+    path: "/live-operations",
+    icon: Radar,
+    category: "Monitoring & Intelligence",
+    status: "Simulated live feed",
   },
   {
     id: "video-analysis",

@@ -1,4 +1,8 @@
-"""Dashboard summary endpoint aggregating key system statistics."""
+"""Dashboard summary endpoint aggregating key system statistics.
+
+C1 fix: all aggregates are scoped to the requesting user's monitoring
+sessions via a subquery on MonitoringSession.user_id.
+"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
@@ -18,31 +22,57 @@ from app.database.models import (
     Video,
 )
 from app.schemas.domain import AlertOut, DashboardSummary, EventOut
-from app.services.video_summarizer import summarize_session
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
 
+def _user_session_ids(user_id: str):
+    return select(MonitoringSession.id).where(MonitoringSession.user_id == user_id)
+
+
 @router.get("/summary", response_model=DashboardSummary)
 def summary(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    sids = _user_session_ids(user.id)
     counts = {
-        "total_sessions": db.execute(select(func.count(MonitoringSession.id))).scalar_one(),
+        "total_sessions": db.execute(
+            select(func.count(MonitoringSession.id)).where(MonitoringSession.user_id == user.id)
+        ).scalar_one(),
         "active_sessions": db.execute(
             select(func.count(MonitoringSession.id)).where(
-                MonitoringSession.status.in_(["running", "paused"])
+                MonitoringSession.user_id == user.id,
+                MonitoringSession.status.in_(["running", "paused"]),
             )
         ).scalar_one(),
-        "total_videos": db.execute(select(func.count(Video.id))).scalar_one(),
-        "total_frames": db.execute(select(func.count(Frame.id))).scalar_one(),
-        "total_objects": db.execute(select(func.count(DetectedObject.id))).scalar_one(),
-        "total_events": db.execute(select(func.count(Event.id))).scalar_one(),
-        "total_alerts": db.execute(select(func.count(Alert.id))).scalar_one(),
+        "total_videos": db.execute(
+            select(func.count(Video.id)).where(Video.session_id.in_(sids))
+        ).scalar_one(),
+        "total_frames": db.execute(
+            select(func.count(Frame.id)).where(Frame.session_id.in_(sids))
+        ).scalar_one(),
+        "total_objects": db.execute(
+            select(func.count(DetectedObject.id))
+            .join(Frame, Frame.id == DetectedObject.frame_id)
+            .where(Frame.session_id.in_(sids))
+        ).scalar_one(),
+        "total_events": db.execute(
+            select(func.count(Event.id)).where(Event.session_id.in_(sids))
+        ).scalar_one(),
+        "total_alerts": db.execute(
+            select(func.count(Alert.id)).where(Alert.session_id.in_(sids))
+        ).scalar_one(),
         "unacknowledged_alerts": db.execute(
-            select(func.count(Alert.id)).where(Alert.acknowledged == False)  # noqa: E712
+            select(func.count(Alert.id)).where(
+                Alert.session_id.in_(sids), Alert.acknowledged == False  # noqa: E712
+            )
         ).scalar_one(),
     }
 
-    latest_t = db.execute(select(Telemetry).order_by(Telemetry.timestamp.desc()).limit(1)).scalars().first()
+    latest_t = db.execute(
+        select(Telemetry)
+        .where(Telemetry.session_id.in_(sids))
+        .order_by(Telemetry.timestamp.desc())
+        .limit(1)
+    ).scalars().first()
     latest_telemetry = None
     if latest_t is not None:
         latest_telemetry = {
@@ -56,19 +86,24 @@ def summary(db: Session = Depends(get_db), user: User = Depends(get_current_user
         }
 
     recent_alerts = db.execute(
-        select(Alert).order_by(Alert.created_at.desc()).limit(5)
+        select(Alert).where(Alert.session_id.in_(sids)).order_by(Alert.created_at.desc()).limit(5)
     ).scalars().all()
     recent_events = db.execute(
-        select(Event).order_by(Event.start_time.desc()).limit(5)
+        select(Event).where(Event.session_id.in_(sids)).order_by(Event.start_time.desc()).limit(5)
     ).scalars().all()
 
     object_counts = db.execute(
         select(DetectedObject.category, func.count(DetectedObject.id))
+        .join(Frame, Frame.id == DetectedObject.frame_id)
+        .where(Frame.session_id.in_(sids))
         .group_by(DetectedObject.category)
     ).all()
 
     session_rows = db.execute(
-        select(MonitoringSession).order_by(MonitoringSession.created_at.desc()).limit(5)
+        select(MonitoringSession)
+        .where(MonitoringSession.user_id == user.id)
+        .order_by(MonitoringSession.created_at.desc())
+        .limit(5)
     ).scalars().all()
     session_summaries = []
     for s in session_rows:

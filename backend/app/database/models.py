@@ -41,6 +41,9 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     salt: Mapped[str] = mapped_column(String(64), nullable=False)
+    # F-04 fix: token version used for revocation. Tokens embed this value;
+    # bumping it on logout invalidates all previously issued tokens.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
 
@@ -48,6 +51,9 @@ class MonitoringSession(Base):
     __tablename__ = "monitoring_sessions"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("users.id"), index=True, nullable=False
+    )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     drone_id: Mapped[str] = mapped_column(String(64), default="DRN-SIM-001")
     status: Mapped[str] = mapped_column(String(20), default="idle")  # idle/running/paused/stopped
@@ -55,6 +61,7 @@ class MonitoringSession(Base):
     end_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
+    user: Mapped["User"] = relationship()
     videos: Mapped[list["Video"]] = relationship(back_populates="session")
     events: Mapped[list["Event"]] = relationship(back_populates="session")
     alerts: Mapped[list["Alert"]] = relationship(back_populates="session")
@@ -125,6 +132,39 @@ class DetectedObject(Base):
     frame: Mapped["Frame"] = relationship(back_populates="objects")
 
 
+class ObjectTrack(Base):
+    """Persistent object track across frames (track continuity).
+
+    A track represents the same observed object seen across sequential
+    frames within a single video/session. Matching is deterministic by
+    category + proximity; same-object identity across different days or
+    cameras is NOT claimed (it would require re-identification).
+    """
+
+    __tablename__ = "object_tracks"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    session_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("monitoring_sessions.id"), index=True, nullable=False
+    )
+    video_id: Mapped[str | None] = mapped_column(
+        String(32), ForeignKey("videos.id"), index=True, nullable=True
+    )
+    track_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    category: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    first_seen: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    first_frame_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    last_frame_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Provenance: how this track was matched. 'deterministic' = same-session
+    # proximity matching; 'probable' = unconfirmed re-identification.
+    matching_method: Mapped[str] = mapped_column(String(40), default="deterministic")
+    movement_state: Mapped[str] = mapped_column(String(40), default="stationary")
+    frame_refs: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
 class Event(Base):
     __tablename__ = "events"
 
@@ -158,6 +198,7 @@ class Alert(Base):
     )
     category: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     severity: Mapped[str] = mapped_column(String(20), default="medium", index=True)
+    location: Mapped[str] = mapped_column(String(120), default="", index=True)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     evidence: Mapped[dict] = mapped_column(JSON, default=dict)
     acknowledged: Mapped[bool] = mapped_column(Boolean, default=False, index=True)

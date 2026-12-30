@@ -5,15 +5,15 @@ import { useAsync } from "../hooks/useAsync";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, EmptyState, ErrorBanner, LoadingState, Modal, severityTone } from "../components/ui";
 import type { SecurityEvent } from "../types/api";
+import { formatLocalTimestamp } from "../utils/dates";
 
+// M2: only categories the backend actually generates (the correlator /
+// alert engine never produce person_detected, unauthorized_entry,
+// perimeter_activity or suspicious_activity, so those were dead filters).
 const CATEGORIES = [
-  "person_detected",
   "vehicle_detected",
-  "unauthorized_entry",
   "loitering",
   "repeated_vehicle_entry",
-  "perimeter_activity",
-  "suspicious_activity",
   "restricted_zone_entry",
   "unusual_time_activity",
   "drone_safety_low_battery",
@@ -25,7 +25,7 @@ export default function EventsPage() {
   const [severity, setSeverity] = useState("");
   const [selected, setSelected] = useState<SecurityEvent | null>(null);
 
-  const { data, loading, error, refetch } = useAsync<SecurityEvent[]>(
+  const { data, loading, error, refetch, clearError } = useAsync<SecurityEvent[]>(
     () =>
       api.get("/events", {
         params: {
@@ -51,7 +51,7 @@ export default function EventsPage() {
         }
       />
 
-      {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => {}} /></div>}
+      {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={clearError} /></div>}
 
       <div className="mb-5 flex flex-wrap gap-3">
         <select className="input w-auto" value={category} onChange={(e) => setCategory(e.target.value)}>
@@ -104,7 +104,7 @@ export default function EventsPage() {
                 <div className="flex shrink-0 flex-col items-end gap-1 text-xs text-ink-400">
                   <span className="flex items-center gap-1">
                     <Clock className="h-3.5 w-3.5" />
-                    {new Date(e.start_time).toLocaleString()}
+                    {formatLocalTimestamp(e.start_time)}
                   </span>
                   {e.location && (
                     <span className="flex items-center gap-1">
@@ -137,12 +137,12 @@ export default function EventsPage() {
               </div>
               <div>
                 <p className="text-ink-400">Start</p>
-                <p className="font-medium text-ink-900">{new Date(selected.start_time).toLocaleString()}</p>
+                <p className="font-medium text-ink-900">{formatLocalTimestamp(selected.start_time)}</p>
               </div>
               <div>
                 <p className="text-ink-400">End</p>
                 <p className="font-medium text-ink-900">
-                  {selected.end_time ? new Date(selected.end_time).toLocaleString() : "—"}
+                  {selected.end_time ? formatLocalTimestamp(selected.end_time) : "—"}
                 </p>
               </div>
             </div>

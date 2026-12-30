@@ -18,7 +18,7 @@
   <!-- Browser layer -->
   <rect x="40" y="70" width="880" height="110" rx="12" fill="#EEF3F8" stroke="#1E4D7B" stroke-width="2"/>
   <text x="60" y="98" class="layer-label" font-size="14">Browser — React SPA</text>
-  <text x="60" y="124" class="box-text">React + TypeScript + Vite + Tailwind · React Router · TanStack Query · Recharts · Lucide</text>
+  <text x="60" y="124" class="box-text">React + TypeScript + Vite + Tailwind · React Router · Recharts · Lucide</text>
   <text x="60" y="146" class="sub-text">Hub-and-spoke navigation: Landing → Sign-in → Features Hub → Feature Workspace → Back to Hub</text>
 
   <!-- Arrow -->
@@ -31,7 +31,8 @@
 
   <rect x="60" y="252" width="410" height="62" class="box"/>
   <text x="72" y="274" class="box-text" font-weight="700">API Layer</text>
-  <text x="72" y="292" class="sub-text">auth · dashboard · monitoring · videos · frames · events · alerts · telemetry · analyst</text>
+  <text x="72" y="289" class="sub-text">auth · dashboard · monitoring · patrol · patrol-stream</text>
+  <text x="72" y="304" class="sub-text">videos · frames · events · alerts · telemetry · analyst</text>
 
   <rect x="490" y="252" width="410" height="62" class="box"/>
   <text x="502" y="274" class="box-text" font-weight="700">Service Layer</text>
@@ -39,7 +40,8 @@
 
   <rect x="60" y="328" width="410" height="62" class="box"/>
   <text x="72" y="350" class="box-text" font-weight="700">Agent Layer</text>
-  <text x="72" y="368" class="sub-text">analyst_agent (ReAct planner) · tools: FTS search · events · alerts · telemetry · summary</text>
+  <text x="72" y="365" class="sub-text">LangGraph ReAct + 8 LangChain tools (optional LLM)</text>
+  <text x="72" y="381" class="sub-text">Deterministic database-backed planner by default</text>
 
   <rect x="490" y="328" width="410" height="62" class="box"/>
   <text x="502" y="350" class="box-text" font-weight="700">Simulation Layer</text>
@@ -50,17 +52,18 @@
   <text x="490" y="440" class="arrow-label">SQLAlchemy ORM</text>
 
   <!-- DB layer -->
-  <rect x="40" y="450" width="880" height="90" rx="12" fill="#EEF3F8" stroke="#1E4D7B" stroke-width="2"/>
+  <rect x="40" y="450" width="880" height="110" rx="12" fill="#EEF3F8" stroke="#1E4D7B" stroke-width="2"/>
   <text x="60" y="478" class="layer-label" font-size="14">SQLite (WAL mode)</text>
-  <text x="60" y="504" class="box-text">10 ORM tables: User · MonitoringSession · Video · Frame · DetectedObject · Event · Alert · Telemetry · AgentConversation · AgentMessage</text>
-  <text x="60" y="526" class="sub-text">frames_fts (FTS5 index over caption / object_descriptions / location) + sync triggers</text>
+  <text x="60" y="500" class="box-text" font-size="12">11 ORM tables: User · MonitoringSession · Video · Frame · DetectedObject · ObjectTrack · Event · Alert</text>
+  <text x="60" y="518" class="box-text" font-size="12">Telemetry · AgentConversation · AgentMessage</text>
+  <text x="60" y="540" class="sub-text">frames_fts: FTS5 captions / object descriptions / locations + sync triggers · telemetry stored by session/time</text>
 
   <!-- Arrow -->
-  <line x1="480" y1="540" x2="480" y2="570" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow)"/>
-  <text x="490" y="562" class="arrow-label">file paths</text>
+  <line x1="480" y1="560" x2="480" y2="585" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="490" y="578" class="arrow-label">file paths</text>
 
   <!-- Filesystem -->
-  <rect x="40" y="570" width="880" height="70" rx="12" fill="#ffffff" stroke="#1E4D7B" stroke-width="2"/>
-  <text x="60" y="598" class="layer-label" font-size="14">Filesystem</text>
-  <text x="60" y="622" class="box-text">data/videos (uploads) · data/frames (extracted frames) · data/demo_scenarios · data/database (SQLite)</text>
+  <rect x="40" y="585" width="880" height="70" rx="12" fill="#ffffff" stroke="#1E4D7B" stroke-width="2"/>
+  <text x="60" y="613" class="layer-label" font-size="14">Filesystem</text>
+  <text x="60" y="637" class="box-text">data/videos (uploads) · data/frames (extracted frames) · data/demo_scenarios · data/database (SQLite)</text>
 </svg>

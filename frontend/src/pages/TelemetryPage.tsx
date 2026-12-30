@@ -8,12 +8,12 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Activity, MapPin, Mountain, Battery, Gauge } from "lucide-react";
+import { Activity, MapPin, Mountain, Battery, Gauge, ChevronDown } from "lucide-react";
 import { api, errorMessage } from "../services/api";
-import { useAsync } from "../hooks/useAsync";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, EmptyState, ErrorBanner, LoadingState } from "../components/ui";
 import type { MonitoringSession } from "../types/api";
+import { formatLocalTime, parseUtcTimestamp } from "../utils/dates";
 
 interface TelemetryRow {
   id: string;
@@ -30,14 +30,71 @@ interface TelemetryRow {
   is_simulated: boolean;
 }
 
+const PAGE_SIZE = 50;
+
 export default function TelemetryPage() {
   const [sessions, setSessions] = useState<MonitoringSession[]>([]);
   const [sessionId, setSessionId] = useState("");
+  const [rows, setRows] = useState<TelemetryRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const { data, loading, error, refetch } = useAsync<TelemetryRow[]>(
-    () => api.get("/telemetry", { params: { session_id: sessionId || undefined, limit: 200 } }).then((r) => r.data.results),
-    [sessionId]
-  );
+  const fetchPage = async (offset: number, append: boolean) => {
+    const params = { session_id: sessionId || undefined, limit: PAGE_SIZE, offset };
+    const res = await api.get("/telemetry", { params });
+    const next = res.data.results as TelemetryRow[];
+    setRows((prev) => (append ? [...prev, ...next] : next));
+    setHasMore(next.length === PAGE_SIZE);
+    return next.length;
+  };
+
+  const load = async (append: boolean) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    setError(null);
+    try {
+      await fetchPage(append ? rows.length : 0, append);
+    } catch (e) {
+      setError(errorMessage(e, "Failed to load telemetry"));
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  };
+
+  // Load the first page whenever the session filter changes (M6: paginated).
+  useEffect(() => {
+    setRows([]);
+    setHasMore(false);
+    load(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
+
+  // UX-08 fix: poll for new telemetry while a monitoring session is active,
+  // so the dashboard does not appear stale during an active session.
+  const [monitoringActive, setMonitoringActive] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const check = async () => {
+      try {
+        const res = await api.get<{ active: boolean }>("/monitoring/status");
+        setMonitoringActive(Boolean(res.data.active));
+      } catch {
+        setMonitoringActive(false);
+      }
+    };
+    check();
+    timer = setInterval(() => {
+      check();
+      if (monitoringActive) load(false);
+    }, 5000);
+    return () => {
+      if (timer) clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [monitoringActive, sessionId]);
 
   useEffect(() => {
     api
@@ -52,19 +109,19 @@ export default function TelemetryPage() {
 
   const chartData = useMemo(
     () =>
-      (data ?? [])
+      rows
         .slice()
         .reverse()
         .map((t) => ({
-          time: new Date(t.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+          time: parseUtcTimestamp(t.timestamp)?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) ?? "—",
           altitude: t.altitude,
           battery: t.battery,
           speed: t.speed,
         })),
-    [data]
+    [rows]
   );
 
-  const latest = data?.[0] ?? null;
+  const latest = rows[0] ?? null;
 
   return (
     <div>
@@ -72,13 +129,13 @@ export default function TelemetryPage() {
         title="Telemetry Monitoring"
         description="Validated drone telemetry records: position, zone, altitude, speed, heading and battery. All data in this deployment is SIMULATED."
         actions={
-          <button className="btn-ghost" onClick={refetch}>
+          <button className="btn-ghost" onClick={() => load(false)}>
             Refresh
           </button>
         }
       />
 
-      {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => {}} /></div>}
+      {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => setError(null)} /></div>}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="text-sm font-medium text-ink-700">Session</label>
@@ -90,13 +147,13 @@ export default function TelemetryPage() {
             </option>
           ))}
         </select>
-        <Badge tone="neutral"><Activity className="h-3.5 w-3.5" /> {data?.length ?? 0} records</Badge>
+        <Badge tone="neutral"><Activity className="h-3.5 w-3.5" /> {rows.length} records</Badge>
         <Badge tone="info">SIMULATED</Badge>
       </div>
 
       {loading ? (
         <LoadingState label="Loading telemetry…" />
-      ) : !data || data.length === 0 ? (
+      ) : !rows.length ? (
         <EmptyState
           icon={<Activity className="h-8 w-8" />}
           title="No telemetry records"
@@ -108,7 +165,7 @@ export default function TelemetryPage() {
             <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
               <Stat icon={MapPin} label="Zone" value={latest.zone} />
               <Stat icon={Mountain} label="Altitude" value={`${latest.altitude} m`} />
-              <Stat icon={Gauge} label="Speed" value={`${latest.speed} m/s`} />
+              <Stat icon={Gauge} label="Speed" value={latest.speed + " m/s"} />
               <Stat
                 icon={Battery}
                 label="Battery"
@@ -120,7 +177,7 @@ export default function TelemetryPage() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="card p-6">
-              <h2 className="font-display text-base font-semibold">Altitude & battery over time</h2>
+              <h2 className="font-display text-base font-semibold">Altitude over time</h2>
               <div className="mt-4 h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
@@ -129,6 +186,23 @@ export default function TelemetryPage() {
                         <stop offset="5%" stopColor="#2B62E0" stopOpacity={0.4} />
                         <stop offset="95%" stopColor="#2B62E0" stopOpacity={0} />
                       </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E4E9F2" vertical={false} />
+                    <XAxis dataKey="time" tick={{ fontSize: 10, fill: "#6B7280" }} minTickGap={40} />
+                    <YAxis tick={{ fontSize: 10, fill: "#6B7280" }} label={{ value: "m", angle: -90, position: "insideLeft", style: { fontSize: 10, fill: "#6B7280" } }} />
+                    <Tooltip contentStyle={{ fontSize: 12, borderRadius: 10, border: "1px solid #E4E9F2" }} />
+                    <Area type="monotone" dataKey="altitude" name="Altitude (m)" stroke="#2B62E0" strokeWidth={2} fill="url(#alt)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="card p-6">
+              <h2 className="font-display text-base font-semibold">Battery over time</h2>
+              <div className="mt-4 h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <defs>
                       <linearGradient id="bat" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#16A34A" stopOpacity={0.4} />
                         <stop offset="95%" stopColor="#16A34A" stopOpacity={0} />
@@ -136,17 +210,17 @@ export default function TelemetryPage() {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#E4E9F2" vertical={false} />
                     <XAxis dataKey="time" tick={{ fontSize: 10, fill: "#6B7280" }} minTickGap={40} />
-                    <YAxis tick={{ fontSize: 10, fill: "#6B7280" }} />
+                    <YAxis tick={{ fontSize: 10, fill: "#6B7280" }} domain={[0, 100]} label={{ value: "%", angle: -90, position: "insideLeft", style: { fontSize: 10, fill: "#6B7280" } }} />
                     <Tooltip contentStyle={{ fontSize: 12, borderRadius: 10, border: "1px solid #E4E9F2" }} />
-                    <Area type="monotone" dataKey="altitude" name="Altitude (m)" stroke="#2B62E0" strokeWidth={2} fill="url(#alt)" />
                     <Area type="monotone" dataKey="battery" name="Battery (%)" stroke="#16A34A" strokeWidth={2} fill="url(#bat)" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
             </div>
+          </div>
 
-            <div className="card overflow-hidden">
-              <h2 className="border-b border-line p-6 font-display text-base font-semibold">Record history</h2>
+          <div className="card overflow-hidden">
+            <h2 className="border-b border-line p-6 font-display text-base font-semibold">Record history</h2>
               <div className="max-h-80 overflow-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 bg-canvas text-ink-400">
@@ -159,10 +233,10 @@ export default function TelemetryPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.map((t) => (
+                    {rows.map((t) => (
                       <tr key={t.id} className="border-t border-line/60">
                         <td className="px-4 py-2 font-mono text-ink-500">
-                          {new Date(t.timestamp).toLocaleTimeString()}
+                          {formatLocalTime(t.timestamp)}
                         </td>
                         <td className="px-4 py-2 text-ink-700">{t.zone}</td>
                         <td className="px-4 py-2 text-ink-700">{t.altitude}</td>
@@ -175,8 +249,16 @@ export default function TelemetryPage() {
                   </tbody>
                 </table>
               </div>
+              {/* M6: incremental "Load more" using offset */}
+              {hasMore && (
+                <div className="border-t border-line p-4">
+                  <button className="btn-ghost w-full" onClick={() => load(true)} disabled={loadingMore}>
+                    <ChevronDown className="h-4 w-4" />
+                    {loadingMore ? "Loading…" : "Load more records"}
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
         </>
       )}
     </div>

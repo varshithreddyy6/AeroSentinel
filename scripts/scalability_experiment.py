@@ -18,14 +18,18 @@ Run:
 """
 from __future__ import annotations
 
+import argparse
+import json
+import math
 import os
+import platform
+import sqlite3
 import statistics
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import numpy as np
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 os.environ.setdefault("DATABASE_URL", f"sqlite:///{_PROJECT_ROOT / 'data' / 'database' / 'scalability.db'}")
@@ -39,18 +43,25 @@ from sqlalchemy import text  # noqa: E402
 
 from app.database.db import Base, engine, SessionLocal  # noqa: E402
 from app.database.init_db import init_db  # noqa: E402
-from app.database.models import DetectedObject, Frame, MonitoringSession, Video  # noqa: E402
+from app.database.models import DetectedObject, Frame, MonitoringSession, User, Video  # noqa: E402
 
 SCALES = [1000, 5000, 10000, 25000]
 SEARCH_TERMS = ["vehicle", "person", "gate", "truck", "perimeter"]
 REPEATS = 5
+BENCH_USER_ID = "bench-user-0001"
 
 
 def _fresh_db() -> None:
-    for suffix in ("", "-wal", "-shm"):
-        p = Path(str(engine.url) + suffix)
-        if p.exists():
-            p.unlink()
+    # Clear only the configured experiment database. Resolve SQLAlchemy's
+    # database component rather than appending suffixes to the URL string.
+    if engine.url.get_backend_name() == "sqlite":
+        database = engine.url.database
+        if database and database != ":memory:":
+            database_path = Path(database).expanduser().resolve()
+            for suffix in ("", "-wal", "-shm"):
+                target = Path(f"{database_path}{suffix}")
+                if target.exists():
+                    target.unlink()
     Base.metadata.drop_all(bind=engine)
     init_db()
 
@@ -62,18 +73,33 @@ def _seed_data(target_frames: int) -> tuple[str, str]:
     video_id = uuid.uuid4().hex
     db = SessionLocal()
     try:
+        # C1 fix: monitoring_sessions.user_id is NOT NULL. Seed a bench user.
+        user = db.get(User, BENCH_USER_ID)
+        if user is None:
+            from app.core.security import hash_password
+            pw_hash, salt = hash_password(uuid.uuid4().hex)
+            user = User(
+                id=BENCH_USER_ID,
+                email=f"bench-{uuid.uuid4().hex}@example.com",
+                password_hash=pw_hash,
+                salt=salt,
+            )
+            db.add(user)
+            db.commit()
+        bench_now = datetime.now(timezone.utc).replace(tzinfo=None)
         session = MonitoringSession(
             id=session_id,
+            user_id=BENCH_USER_ID,
             name=f"scalability-{target_frames}",
             drone_id="DRN-BENCH",
             status="stopped",
-            start_time=datetime.utcnow(),
+            start_time=bench_now,
         )
         db.add(session)
         db.add(Video(id=video_id, session_id=session_id, filename="bench.mp4", storage_path=""))
         db.commit()
 
-        base_time = datetime.utcnow() - timedelta(seconds=target_frames)
+        base_time = bench_now - timedelta(seconds=target_frames)
         # a rotating set of captions/objects to give the FTS index realistic text
         zones = ["main_gate", "perimeter", "garage", "warehouse", "backyard"]
         captions = [
@@ -146,10 +172,19 @@ def bench_insert(frames: int) -> dict:
     }
 
 
+def _assert_frame_count(db, expected: int, workload: str) -> None:
+    actual = db.execute(text("SELECT count(*) FROM frames")).scalar_one()
+    if actual != expected:
+        raise RuntimeError(
+            f"{workload} scale mismatch: expected {expected:,} frames, found {actual:,}"
+        )
+
+
 def bench_search(frames: int) -> dict:
-    """Measure FTS5 search latency at a given scale."""
+    """Measure FTS5 search latency after verifying the current database scale."""
     db = SessionLocal()
     try:
+        _assert_frame_count(db, frames, "FTS5 search")
         latencies = []
         for term in SEARCH_TERMS:
             for _ in range(REPEATS):
@@ -165,17 +200,20 @@ def bench_search(frames: int) -> dict:
             "frames": frames,
             "searches": len(latencies),
             "p50_ms": round(statistics.median(latencies), 3),
-            "p95_ms": round(sorted(latencies)[int(len(latencies) * 0.95) - 1], 3),
+            # Nearest-rank percentile (the 24th observation for 25 measurements).
+            "p95_ms": round(sorted(latencies)[math.ceil(0.95 * len(latencies)) - 1], 3),
             "max_ms": round(max(latencies), 3),
+            "samples_ms": [round(value, 6) for value in latencies],
         }
     finally:
         db.close()
 
 
 def bench_dashboard(frames: int) -> dict:
-    """Measure dashboard summary latency (aggregation read path)."""
+    """Measure dashboard summary latency after verifying the current scale."""
     db = SessionLocal()
     try:
+        _assert_frame_count(db, frames, "dashboard")
         latencies = []
         for _ in range(REPEATS):
             t0 = time.perf_counter()
@@ -191,39 +229,67 @@ def bench_dashboard(frames: int) -> dict:
             "frames": frames,
             "p50_ms": round(statistics.median(latencies), 3),
             "max_ms": round(max(latencies), 3),
+            "samples_ms": [round(value, 6) for value in latencies],
         }
     finally:
         db.close()
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Run the local SQLite/FTS5 scalability experiment.")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=_PROJECT_ROOT / "reports" / "scalability_results.txt",
+        help="where to write this run's results (defaults to reports/scalability_results.txt)",
+    )
+    parser.add_argument(
+        "--raw-output",
+        type=Path,
+        default=_PROJECT_ROOT / "reports" / "scalability_raw_samples.json",
+        help="where to write per-query raw timing samples as JSON",
+    )
+    args = parser.parse_args()
+    output_path = args.output if args.output.is_absolute() else _PROJECT_ROOT / args.output
+    raw_output_path = args.raw_output if args.raw_output.is_absolute() else _PROJECT_ROOT / args.raw_output
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    raw_output_path.parent.mkdir(parents=True, exist_ok=True)
+
     print("=" * 78)
     print("DRONE SECURITY ANALYST - SCALABILITY EXPERIMENT")
     print("=" * 78)
-    print("Database: SQLite (WAL) + FTS5. All measurements are real.")
+    print("Database: SQLite (WAL) + FTS5. Measurements are local and single-machine.")
+    print(f"Platform: {platform.platform()} | Python {platform.python_version()} | SQLite {sqlite3.sqlite_version}")
     print()
 
     insert_rows = []
-    for n in SCALES:
-        r = bench_insert(n)
-        insert_rows.append(r)
-        print(f"[insert] {n:>6} frames: {r['elapsed_s']:.3f}s  ({r['fps']:.1f} frames/s)")
-
     search_rows = []
+    dash_rows = []
+    # Keep each scale's seeded database in place while its reads are timed.
+    # Previously all four databases were seeded first, so every search and
+    # dashboard measurement actually queried only the final 25k-frame database.
     for n in SCALES:
-        r = bench_search(n)
-        search_rows.append(r)
+        insert_result = bench_insert(n)  # resets and seeds exactly n frames
+        insert_rows.append(insert_result)
         print(
-            f"[search] {n:>6} frames: p50 {r['p50_ms']:.2f}ms  "
-            f"p95 {r['p95_ms']:.2f}ms  max {r['max_ms']:.2f}ms "
-            f"({r['searches']} searches)"
+            f"[insert] {n:>6} frames: {insert_result['elapsed_s']:.3f}s  "
+            f"({insert_result['fps']:.1f} frames/s)"
         )
 
-    dash_rows = []
-    for n in SCALES:
-        r = bench_dashboard(n)
-        dash_rows.append(r)
-        print(f"[dash  ] {n:>6} frames: p50 {r['p50_ms']:.2f}ms  max {r['max_ms']:.2f}ms")
+        search_result = bench_search(n)
+        search_rows.append(search_result)
+        print(
+            f"[search] {n:>6} frames: p50 {search_result['p50_ms']:.2f}ms  "
+            f"p95 {search_result['p95_ms']:.2f}ms  max {search_result['max_ms']:.2f}ms "
+            f"({search_result['searches']} searches; scale verified)"
+        )
+
+        dashboard_result = bench_dashboard(n)
+        dash_rows.append(dashboard_result)
+        print(
+            f"[dash  ] {n:>6} frames: p50 {dashboard_result['p50_ms']:.2f}ms  "
+            f"max {dashboard_result['max_ms']:.2f}ms (scale verified)"
+        )
 
     print()
     print("-" * 78)
@@ -238,12 +304,14 @@ def main() -> None:
         )
 
     # Persist results for the report
-    out = _PROJECT_ROOT / "reports" / "scalability_results.txt"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with open(out, "w") as f:
+    out = output_path
+    with open(out, "w", encoding="utf-8") as f:
         f.write("DRONE SECURITY ANALYST - SCALABILITY EXPERIMENT RESULTS\n")
         f.write("=" * 78 + "\n")
-        f.write("Database: SQLite (WAL) + FTS5. All measurements are real.\n\n")
+        f.write("Database: SQLite (WAL) + FTS5. Local single-machine measurements; not a production capacity claim.\n")
+        f.write("Scale validation: each search/dashboard run checked the exact frames-table row count before timing.\n")
+        f.write("p95: nearest-rank percentile over 25 searches (five terms × five repetitions).\n")
+        f.write(f"Platform: {platform.platform()} | Python {platform.python_version()} | SQLite {sqlite3.sqlite_version}\n\n")
         for r in insert_rows:
             f.write(f"insert {r['frames']} frames: {r['elapsed_s']}s ({r['fps']} fps)\n")
         for r in search_rows:
@@ -253,6 +321,32 @@ def main() -> None:
         for r in dash_rows:
             f.write(f"dashboard {r['frames']} frames: p50 {r['p50_ms']}ms max {r['max_ms']}ms\n")
     print(f"\nResults saved to {out}")
+
+    raw_payload = {
+        "run_utc": datetime.now(timezone.utc).isoformat(),
+        "environment": {
+            "platform": platform.platform(),
+            "python": platform.python_version(),
+            "sqlite": sqlite3.sqlite_version,
+        },
+        "methodology": {
+            "database": "SQLite WAL with the application's FTS5 triggers",
+            "scales_frames": SCALES,
+            "search_terms": SEARCH_TERMS,
+            "search_repetitions_per_term": REPEATS,
+            "search_samples_per_scale": len(SEARCH_TERMS) * REPEATS,
+            "dashboard_samples_per_scale": REPEATS,
+            "percentile": "nearest rank; ceil(0.95 * n), 24th sorted sample for n=25",
+            "scale_guard": "exact frames table count checked before every read workload",
+        },
+        "insert_results": insert_rows,
+        "search_results": search_rows,
+        "dashboard_results": dash_rows,
+    }
+    with open(raw_output_path, "w", encoding="utf-8") as raw_file:
+        json.dump(raw_payload, raw_file, indent=2)
+        raw_file.write("\n")
+    print(f"Raw timing samples saved to {raw_output_path}")
 
 
 if __name__ == "__main__":

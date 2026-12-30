@@ -5,6 +5,7 @@ import { useAsync } from "../hooks/useAsync";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, EmptyState, ErrorBanner, LoadingState, severityTone } from "../components/ui";
 import type { SecurityEvent } from "../types/api";
+import { formatLocalTime, formatLocalTimestamp } from "../utils/dates";
 
 interface EventSummary {
   event_id: string;
@@ -26,10 +27,13 @@ export default function EventSummariesPage() {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { data, loading } = useAsync<SecurityEvent[]>(
+  const { data, loading, error: fetchError, clearError: clearFetchError } = useAsync<SecurityEvent[]>(
     () => api.get("/events", { params: { limit: 50 } }).then((r) => r.data),
     []
   );
+
+  // F-13: surface event-load failures distinctly from the empty state.
+  const loadError = fetchError ?? error;
 
   const generate = async (eventId: string) => {
     setPending(eventId);
@@ -51,10 +55,16 @@ export default function EventSummariesPage() {
         description="Interpretive narratives for each security event, generated from the event's stored evidence and linked frame observations. The generator is always labelled."
       />
 
-      {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => setError(null)} /></div>}
+      {loadError && <div className="mb-4"><ErrorBanner message={loadError} onDismiss={() => { setError(null); clearFetchError(); }} /></div>}
 
       {loading ? (
         <LoadingState label="Loading events…" />
+      ) : loadError ? (
+        <EmptyState
+          icon={<FileText className="h-8 w-8" />}
+          title="Could not load events"
+          description="The events could not be loaded. Check the backend is running and try again."
+        />
       ) : !data || data.length === 0 ? (
         <EmptyState
           icon={<FileText className="h-8 w-8" />}
@@ -83,7 +93,7 @@ export default function EventSummariesPage() {
                         </span>
                         <span className="flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5" />
-                          {new Date(e.start_time).toLocaleString()}
+                          {formatLocalTimestamp(e.start_time)}
                         </span>
                       </p>
                     </div>
@@ -110,7 +120,7 @@ export default function EventSummariesPage() {
                     <div className="mt-3 flex flex-wrap gap-3 text-xs text-ink-400">
                       <span>{summary.evidence.frame_count} evidence frame(s)</span>
                       <span>{summary.evidence.alerts.length} linked alert(s)</span>
-                      <span>Generated {new Date(summary.generated_at).toLocaleTimeString()}</span>
+                      <span>Generated {formatLocalTime(summary.generated_at)}</span>
                     </div>
                   </div>
                 )}

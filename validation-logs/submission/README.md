@@ -1,0 +1,3 @@
+# Submission verification logs
+
+These logs document the passing source-workspace checks and the fresh-extraction verification summarized in `SUBMISSION_README.md`. The extracted backend/API checks used the workspace Python virtual environment; the frontend test/build check used the existing local dependency tree through a temporary symlink. Neither environment is packaged. Temporary databases, build output, dependency directories, and decoded frame-review images are excluded from the archive. The two 401 responses in the browser E2E log are intentional stale-token checks. `video-playback.json` records technical playback metrics, frame-by-frame timestamp reconciliation, and review limitations.

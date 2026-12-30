@@ -1,0 +1,164 @@
+{
+  "candidate": "recordings/AeroSentinel_FlytBase_Walkthrough_Final.mp4",
+  "review_mode": "Headless Chromium native HTMLMediaElement at 1.0x; WebAudio RMS sampled from decoded playback; no subjective human audition, independent ASR, or sync verdict is claimed.",
+  "timelineSource": "recordings/recording_timeline_submission.json (raw cue offsets; uniform 1.12x presentation speed)",
+  "uniformMuxSpeed": 1.12,
+  "metadata": {
+    "duration": 474.895,
+    "width": 1280,
+    "height": 800,
+    "canPlay": "probably",
+    "playbackRate": 1,
+    "audioContextState": "running"
+  },
+  "final": {
+    "currentTime": 474.895,
+    "duration": 474.895,
+    "ended": true,
+    "paused": true,
+    "playbackRate": 1,
+    "mediaError": null,
+    "videoSize": "1280x800",
+    "framesPresented": 11872,
+    "framesDropped": 0
+  },
+  "runtime": {
+    "currentTime": 474.895,
+    "ended": true,
+    "playbackRate": 1
+  },
+  "audio": {
+    "sample_count": 1899,
+    "mean_rms": 0.06631690040906466,
+    "max_rms": 0.31379347108292777,
+    "events": [
+      {
+        "name": "play",
+        "t": 0,
+        "wall": 1798449720212
+      },
+      {
+        "name": "playing",
+        "t": 0,
+        "wall": 1798449720212
+      },
+      {
+        "name": "pause",
+        "t": 474.895,
+        "wall": 1798450195090
+      },
+      {
+        "name": "ended",
+        "t": 474.895,
+        "wall": 1798450195090
+      }
+    ],
+    "video_frames_callback_count": 11871,
+    "last_frame_media_time": 474.84,
+    "cues": [
+      {
+        "id": "01-feature-hub",
+        "sample_count": 140,
+        "mean_rms": 0.09618818874771666,
+        "max_rms": 0.26210065578849734,
+        "active_fraction": 0.8142857142857143
+      },
+      {
+        "id": "02-live-monitoring",
+        "sample_count": 145,
+        "mean_rms": 0.09125493420605642,
+        "max_rms": 0.25476522499311444,
+        "active_fraction": 0.7724137931034483
+      },
+      {
+        "id": "03-demo-scenarios",
+        "sample_count": 144,
+        "mean_rms": 0.0829246424365515,
+        "max_rms": 0.23351674394305239,
+        "active_fraction": 0.7986111111111112
+      },
+      {
+        "id": "04-video-analysis",
+        "sample_count": 145,
+        "mean_rms": 0.08424396561107694,
+        "max_rms": 0.2596979068395232,
+        "active_fraction": 0.7310344827586207
+      },
+      {
+        "id": "05-frame-explorer",
+        "sample_count": 140,
+        "mean_rms": 0.07650887605172152,
+        "max_rms": 0.22417451511991396,
+        "active_fraction": 0.7357142857142858
+      },
+      {
+        "id": "06-security-alerts",
+        "sample_count": 142,
+        "mean_rms": 0.08726307617270893,
+        "max_rms": 0.26312554461820264,
+        "active_fraction": 0.7605633802816901
+      },
+      {
+        "id": "07-ai-analyst",
+        "sample_count": 134,
+        "mean_rms": 0.08908272174762961,
+        "max_rms": 0.24668344904369277,
+        "active_fraction": 0.8059701492537313
+      },
+      {
+        "id": "08-mission-control",
+        "sample_count": 126,
+        "mean_rms": 0.08905233446604924,
+        "max_rms": 0.31379347108292777,
+        "active_fraction": 0.7698412698412699
+      },
+      {
+        "id": "09-video-summary",
+        "sample_count": 131,
+        "mean_rms": 0.08835541624563827,
+        "max_rms": 0.25221498748481946,
+        "active_fraction": 0.7786259541984732
+      },
+      {
+        "id": "10-scalability",
+        "sample_count": 192,
+        "mean_rms": 0.08982350004219376,
+        "max_rms": 0.3049956682625126,
+        "active_fraction": 0.8125
+      }
+    ]
+  },
+  "pageErrors": [],
+  "cueCount": 10,
+  "sha256": "a52f176cc637b96d50ce1c1ec411d1af0687bb3663ac6dede791b219ca1bc9d0",
+  "promotion_note": "Promoted byte-for-byte from the candidate that completed the full Chromium playback audit.",
+  "visualReviewFramesSeconds": [
+    5,
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    450,
+    470
+  ],
+  "visualReviewNotes": "Fresh decoded-frame inspection of the final video confirms the benchmark page at 420, 450, and 465 seconds; a sign-in page at 470 seconds; and the public landing page at 472, 474, and 474.75 seconds. The 420-second frame is the benchmark, not sign-in. The white interstitial belonged to a superseded candidate. Temporary review frames are excluded from the submission archive; selected walkthrough stills are under evidence/walkthrough/.",
+  "visualReconciliationFramesSeconds": [
+    418,
+    419.5,
+    420,
+    420.5,
+    421,
+    448,
+    450,
+    452,
+    465,
+    470,
+    472,
+    474,
+    474.75
+  ],
+  "visualReviewMethod": "One frame decoded from the final MP4 at each listed timestamp using FFmpeg and visually inspected at 1280x800. This timestamp spot check is distinct from the full technical Chromium playback and does not claim independent ASR, voice-quality, or A/V-sync review."
+}

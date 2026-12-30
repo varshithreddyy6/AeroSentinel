@@ -17,13 +17,23 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.database.models import Alert, Event, Frame, Telemetry
+from app.database.models import Alert, Event, Frame, MonitoringSession, Telemetry
 
 logger = logging.getLogger(__name__)
 
 
-def summarize_session(db: Session, session_id: str) -> dict:
-    """Build a factual summary of a monitoring session from stored records."""
+def summarize_session(db: Session, session_id: str, user_id: str | None = None) -> dict:
+    """Build a factual summary of a monitoring session from stored records.
+
+    H3 fix: raise ValueError if the session does not exist (or is not owned by
+    ``user_id``), so callers can return 404 instead of fabricating a summary.
+    """
+    session = db.get(MonitoringSession, session_id)
+    if session is None:
+        raise ValueError("Session not found")
+    if user_id is not None and session.user_id != user_id:
+        raise ValueError("Session not found")
+
     frames_total = db.execute(
         select(func.count(Frame.id)).where(Frame.session_id == session_id)
     ).scalar_one()
@@ -79,7 +89,12 @@ def summarize_session(db: Session, session_id: str) -> dict:
             f"({', '.join(sorted({a.severity for a in alerts}))})."
         )
     else:
-        parts.append("No security alerts were generated.")
+        # H3: an empty (but existing) session should not produce a confident
+        # security conclusion — distinguish "no data" from "no alerts".
+        if frames_total == 0 and not events:
+            parts.append("No data has been processed for this session yet.")
+        else:
+            parts.append("No security alerts were generated.")
 
     if telemetry[0] is not None:
         parts.append(

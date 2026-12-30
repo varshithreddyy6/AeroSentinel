@@ -13,7 +13,7 @@ labelled ``probable`` rather than ``confirmed``.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,16 +23,53 @@ from app.database.models import DetectedObject, Event, Frame
 
 
 def _in_high_risk_window(ts: datetime) -> bool:
+    """True when ``ts`` falls inside the configured high-risk window.
+
+    F-03 fix: the window (e.g. 22:00-06:00) is expressed in the *property's
+    local time*, so the comparison is done against the local clock, not UTC.
+    Previously ``ts.hour`` (UTC, as emitted by the simulator) was compared
+    directly, so a normal 10:11 Hyderabad observation (04:41 UTC) was falsely
+    flagged as unusual-time activity.
+    """
     start_s, end_s = (s.strip() for s in settings.high_risk_window.split("-"))
     sh, sm = map(int, start_s.split(":"))
     eh, em = map(int, end_s.split(":"))
     start_min = sh * 60 + sm
     end_min = eh * 60 + em
-    cur = ts.hour * 60 + ts.minute
+    # Convert the (UTC) timestamp to the property's local timezone.
+    local_ts = _to_local(ts)
+    cur = local_ts.hour * 60 + local_ts.minute
     if start_min <= end_min:
         return start_min <= cur < end_min
     # window wraps midnight
     return cur >= start_min or cur < end_min
+
+
+def _as_utc(ts: datetime) -> datetime:
+    """Normalize ORM timestamps to aware UTC for safe arithmetic.
+
+    SQLite's ``DateTime`` columns deserialize as naive datetimes even when an
+    aware UTC value was written. Treat naive stored values as UTC (the app's
+    storage convention) so they can be compared with fresh aware timestamps.
+    """
+    if ts.tzinfo is None:
+        return ts.replace(tzinfo=timezone.utc)
+    return ts.astimezone(timezone.utc)
+
+
+def _to_local(ts: datetime) -> datetime:
+    """Return ``ts`` rendered in the property's configured local timezone.
+
+    Uses zoneinfo; falls back to UTC if the zone cannot be resolved so the
+    rule never raises. Naive SQLite timestamps are interpreted as UTC.
+    """
+    utc_ts = _as_utc(ts)
+    try:
+        from zoneinfo import ZoneInfo
+
+        return utc_ts.astimezone(ZoneInfo(settings.property_timezone))
+    except Exception:
+        return utc_ts
 
 
 def _recent_person_span(db: Session, session_id: str, location: str, ts: datetime) -> dict:
@@ -65,7 +102,8 @@ def _recent_person_span(db: Session, session_id: str, location: str, ts: datetim
         .limit(12)
     )
     ids = [r[0] for r in db.execute(frame_ids).all()]
-    span = (max(stamps) - min(stamps)).total_seconds()
+    normalized_stamps = [_as_utc(stamp) for stamp in stamps]
+    span = (max(normalized_stamps) - min(normalized_stamps)).total_seconds()
     return {"count": len(stamps), "span_seconds": span, "frame_ids": ids}
 
 
@@ -212,8 +250,12 @@ class EventCorrelator:
         # ---- Vehicle-based rules --------------------------------------
         for v in vehicles:
             desc = v.get("description", "vehicle")
-            created.append(
-                Event(
+            # C4 fix: persist the vehicle_detected event (was constructed but
+            # never db.add()ed, so it was silently lost). Dedupe via
+            # _open_event so a long video doesn't spawn one event per frame.
+            ev = _open_event(db, session_id, "vehicle_detected", location)
+            if ev is None:
+                ev = Event(
                     session_id=session_id,
                     category="vehicle_detected",
                     start_time=ts,
@@ -223,10 +265,19 @@ class EventCorrelator:
                     severity="info",
                     evidence={"rule": "vehicle_detected", "frame_ids": [frame.id], "object": desc},
                 )
-            )
+                db.add(ev)
+                db.commit()
+                created.append(ev)
+            else:
+                ev.end_time = ts
+                ev.evidence.setdefault("frame_ids", []).append(frame.id)
+                if desc not in ev.evidence.get("objects", []):
+                    ev.evidence.setdefault("objects", []).append(desc)
+                db.commit()
             # Repeated-entry correlation (probable, not confirmed).
             prior = _recent_vehicle_observations(db, session_id, desc, ts, exclude_frame_id=frame.id)
-            if len(prior) >= 1 and (ts - prior[0]["timestamp"]).total_seconds() <= settings.repeated_vehicle_window_minutes * 60:
+            elapsed = (_as_utc(ts) - _as_utc(prior[0]["timestamp"])).total_seconds() if prior else None
+            if prior and elapsed is not None and 0 <= elapsed <= settings.repeated_vehicle_window_minutes * 60:
                 correlation_id = f"probable-vehicle-{uuid.uuid5(uuid.NAMESPACE_OID, desc + location).hex[:10]}"
                 ev = _open_event(db, session_id, "repeated_vehicle_entry", location)
                 if ev is None:

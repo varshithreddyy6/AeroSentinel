@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Upload, Play, ImagePlus, Layers, FileVideo, CheckCircle2 } from "lucide-react";
-import { api, errorMessage, frameImageUrl } from "../services/api";
+import { api, errorMessage } from "../services/api";
 import { PageHeader } from "../components/PageHeader";
+import { FrameImage } from "../components/FrameImage";
 import { Badge, EmptyState, ErrorBanner, LoadingState, StatusDot } from "../components/ui";
 import type { Frame, MonitoringSession, Video } from "../types/api";
+import { formatLocalTime } from "../utils/dates";
 
 export default function VideoAnalysisPage() {
   const [sessions, setSessions] = useState<MonitoringSession[]>([]);
@@ -11,6 +13,8 @@ export default function VideoAnalysisPage() {
   const [videos, setVideos] = useState<Video[]>([]);
   const [selectedVideo, setSelectedVideo] = useState<Video | null>(null);
   const [frames, setFrames] = useState<Frame[]>([]);
+  const [hasMoreFrames, setHasMoreFrames] = useState(false);
+  const [loadingMoreFrames, setLoadingMoreFrames] = useState(false);
   const [interval, setIntervalSec] = useState("2");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -45,6 +49,13 @@ export default function VideoAnalysisPage() {
     loadVideos();
   }, [loadVideos]);
 
+  // NEW-08 fix: when the session changes, clear the selected video and frames
+  // so stale data from the previous session does not remain on screen.
+  useEffect(() => {
+    setSelectedVideo(null);
+    setFrames([]);
+  }, [sessionId]);
+
   const uploadVideo = async (file: File) => {
     if (!sessionId) {
       setError("Create or select a monitoring session first.");
@@ -61,6 +72,9 @@ export default function VideoAnalysisPage() {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setNotice(`Uploaded "${res.data.filename}". Starting frame extraction…`);
+      // Set the uploaded video as selected so loadFrames uses video_id
+      // (not session_id) when fetching frames after processing.
+      setSelectedVideo(res.data);
       await processVideo(res.data.id);
     } catch (e) {
       setError(errorMessage(e, "Video upload failed"));
@@ -73,13 +87,37 @@ export default function VideoAnalysisPage() {
     setError(null);
     setBusy(true);
     try {
+      // H6: processing is now backgrounded (202 Accepted). Poll status.
       const res = await api.post(`/videos/${videoId}/process`, {
         sample_interval_seconds: Number(interval),
       });
-      setNotice(
-        `Processing complete: ${res.data.frames_processed} frames extracted and indexed with the ${res.data.vision_provider} vision provider.`
-      );
-      await loadFrames(videoId);
+      if (res.status === 202) {
+        const pollStatus = async () => {
+          for (let i = 0; i < 120; i++) {
+            await new Promise((r) => setTimeout(r, 1000));
+            const s = await api.get<{ processing_status: string; frames_processed: number; error_message?: string | null }>(
+              `/videos/${videoId}/status`
+            );
+            if (s.data.processing_status === "completed" || s.data.processing_status === "failed") {
+              return s.data;
+            }
+          }
+          return null;
+        };
+        const status = await pollStatus();
+        if (status && status.processing_status === "completed") {
+          setNotice(`Processing complete: ${status.frames_processed} frames extracted and indexed.`);
+        } else if (status && status.processing_status === "failed") {
+          setError(`Processing failed: ${status.error_message || "unknown error"}`);
+        } else {
+          setError("Processing timed out. Check the video status later.");
+        }
+      } else if (res.data?.frames_processed != null) {
+        setNotice(
+          `Processing complete: ${res.data.frames_processed} frames extracted and indexed with the ${res.data.vision_provider} vision provider.`
+        );
+      }
+      await loadFrames(videoId, false, "video");
       await loadVideos();
     } catch (e) {
       setError(errorMessage(e, "Video processing failed"));
@@ -88,12 +126,28 @@ export default function VideoAnalysisPage() {
     }
   };
 
-  const loadFrames = async (videoId: string) => {
-    const res = await api.get<Frame[]>("/frames", {
-      params: { video_id: videoId, limit: 60 },
-    });
-    setFrames(res.data);
-    setSelectedVideo((v) => (v && v.id === videoId ? v : v));
+  const loadFrames = async (videoIdOrSessionId: string, append = false, scope: "video" | "session" = "session") => {
+    if (append) setLoadingMoreFrames(true);
+    try {
+      const offset = append ? frames.length : 0;
+      // Video uploads create video-scoped frames; image uploads create
+      // session-scoped frames (no video). The scope parameter explicitly
+      // distinguishes them (both IDs are 32-char hex strings).
+      const res = await api.get<Frame[]>("/frames", {
+        params: {
+          video_id: scope === "video" ? videoIdOrSessionId : selectedVideo?.id || undefined,
+          session_id: scope === "session" ? videoIdOrSessionId : undefined,
+          limit: 60,
+          offset,
+        },
+      });
+      setFrames((prev) => (append ? [...prev, ...res.data] : res.data));
+      setHasMoreFrames(res.data.length === 60);
+    } catch (e) {
+      setError(errorMessage(e, "Failed to load frames"));
+    } finally {
+      if (append) setLoadingMoreFrames(false);
+    }
   };
 
   const uploadImage = async (file: File) => {
@@ -114,6 +168,10 @@ export default function VideoAnalysisPage() {
       setNotice(
         `Image analyzed (provider: ${res.data.provider}, simulated: ${res.data.simulated}). Frame stored and indexed.`
       );
+      // F-08: surface the analyzed frame immediately by refreshing the frames
+      // list for the active session, so the result is visible without a manual
+      // reload.
+      await loadFrames(sessionId, false, "session");
       await loadVideos();
     } catch (e) {
       setError(errorMessage(e, "Image analysis failed"));
@@ -126,7 +184,7 @@ export default function VideoAnalysisPage() {
     <div>
       <PageHeader
         title="Video Analysis"
-        description="Upload surveillance video or images. Frames are extracted with OpenCV at a configurable sampling interval, analyzed by the vision pipeline, and indexed for search."
+        description="Process the bundled demo clip and inspect indexed frames. Demo footage is not live surveillance; the default provider is a local OpenCV heuristic, not a VLM. Labels are coarse visual cues with no confidence score or real-world certainty."
       />
 
       {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => setError(null)} /></div>}
@@ -184,7 +242,7 @@ export default function VideoAnalysisPage() {
             />
             <button
               className="btn-primary mt-4 w-full"
-              disabled={busy}
+              disabled={busy || !sessionId}
               onClick={() => fileRef.current?.click()}
             >
               <Upload className="h-4 w-4" /> Upload video
@@ -203,7 +261,7 @@ export default function VideoAnalysisPage() {
             />
             <button
               className="btn-ghost mt-2 w-full"
-              disabled={busy}
+              disabled={busy || !sessionId}
               onClick={() => imageRef.current?.click()}
             >
               <ImagePlus className="h-4 w-4" /> Analyze single image
@@ -229,7 +287,7 @@ export default function VideoAnalysisPage() {
                       className="flex w-full items-start gap-3 text-left"
                       onClick={() => {
                         setSelectedVideo(v);
-                        loadFrames(v.id);
+                        loadFrames(v.id, false, "video");
                       }}
                     >
                       <FileVideo className="mt-0.5 h-4 w-4 text-brand-600" />
@@ -273,11 +331,12 @@ export default function VideoAnalysisPage() {
               />
             </div>
           ) : (
+            <Fragment>
             <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
               {frames.map((f) => (
                 <div key={f.id} className="overflow-hidden rounded-xl border border-line bg-white">
-                  <img
-                    src={frameImageUrl(f.id)}
+                  <FrameImage
+                    frameId={f.id}
                     alt={`Frame ${f.frame_number}`}
                     className="aspect-video w-full object-cover"
                   />
@@ -285,7 +344,7 @@ export default function VideoAnalysisPage() {
                     <p className="line-clamp-2 text-xs leading-relaxed text-ink-700">{f.caption}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <Badge tone="neutral">#{f.frame_number}</Badge>
-                      <Badge tone="info">{new Date(f.timestamp).toLocaleTimeString()}</Badge>
+                      <Badge tone="info">{formatLocalTime(f.timestamp)}</Badge>
                       {f.location && <Badge tone="brand">{f.location}</Badge>}
                     </div>
                     {f.objects.length > 0 && (
@@ -304,6 +363,19 @@ export default function VideoAnalysisPage() {
                 </div>
               ))}
             </div>
+            {/* UX-07 fix: load more frames beyond the initial 60-frame cap */}
+            {hasMoreFrames && (
+              <div className="mt-4">
+                <button
+                  className="btn-ghost w-full"
+                  onClick={() => loadFrames(sessionId, true, "session")}
+                  disabled={loadingMoreFrames}
+                >
+                  {loadingMoreFrames ? "Loading…" : "Load more frames"}
+                </button>
+              </div>
+              )}
+            </Fragment>
           )}
         </div>
       </div>

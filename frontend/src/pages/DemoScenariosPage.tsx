@@ -13,6 +13,7 @@ import { api, errorMessage } from "../services/api";
 import { useAsync } from "../hooks/useAsync";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, ErrorBanner } from "../components/ui";
+import type { MonitoringSession } from "../types/api";
 
 interface ScenarioDef {
   key: string;
@@ -52,15 +53,6 @@ const SCENARIOS: ScenarioDef[] = [
     alert: true,
   },
   {
-    key: "restricted_zone",
-    name: "Scenario E — Restricted-zone activity",
-    icon: ShieldAlert,
-    description:
-      "An object is detected inside a configured restricted area (garage) and the event is recorded with an alert.",
-    expected: "Restricted-zone event + high-severity alert with evidence.",
-    alert: true,
-  },
-  {
     key: "drone_safety",
     name: "Scenario D — Drone safety",
     icon: Plane,
@@ -69,15 +61,27 @@ const SCENARIOS: ScenarioDef[] = [
     expected: "Low-battery safety event + alert from actual telemetry evaluation.",
     alert: true,
   },
+  {
+    key: "restricted_zone",
+    name: "Scenario E — Restricted-zone activity",
+    icon: ShieldAlert,
+    description:
+      "An object is detected inside a configured restricted area (garage) and the event is recorded with an alert.",
+    expected: "Restricted-zone event + high-severity alert with evidence.",
+    alert: true,
+  },
 ];
 
 export default function DemoScenariosPage() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, string>>({});
+  const [targetSessionId, setTargetSessionId] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const { data: sessions } = useAsync(
-    () => api.get("/monitoring/sessions").then((r) => r.data),
+  // NEW-09 fix: surface loading/error from useAsync instead of only reading
+  // sessions.data (an outage should not look like "no sessions available").
+  const { data: sessions, loading: sessionsLoading, error: sessionsError } = useAsync<MonitoringSession[]>(
+    () => api.get<MonitoringSession[]>("/monitoring/sessions").then((r) => r.data),
     []
   );
 
@@ -85,7 +89,10 @@ export default function DemoScenariosPage() {
     setBusyKey(key);
     setError(null);
     try {
-      const res = await api.post("/videos/simulate", { scenario: key });
+      const res = await api.post("/videos/simulate", {
+        scenario: key,
+        ...(targetSessionId ? { session_id: targetSessionId } : {}),
+      });
       setResults((prev) => ({
         ...prev,
         [key]: `Loaded ${res.data.frames_created} simulated frame(s) into session ${res.data.session_id.slice(0, 8)}. ${res.data.label}`,
@@ -105,6 +112,30 @@ export default function DemoScenariosPage() {
       />
 
       {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => setError(null)} /></div>}
+      {sessionsError && <div className="mb-4"><ErrorBanner message={sessionsError} /></div>}
+
+      <div className="card mb-5 p-5">
+        <label htmlFor="scenario-session-select" className="block text-sm font-medium text-ink-700">
+          Target monitoring session <span className="font-normal text-ink-400">(optional)</span>
+        </label>
+        <select
+          id="scenario-session-select"
+          className="input mt-2 max-w-2xl"
+          value={targetSessionId}
+          onChange={(e) => setTargetSessionId(e.target.value)}
+          disabled={sessionsLoading}
+        >
+          <option value="">Create a separate simulated session</option>
+          {(sessions ?? []).map((session) => (
+            <option key={session.id} value={session.id}>
+              {session.name} ({session.status})
+            </option>
+          ))}
+        </select>
+        <p className="mt-1.5 text-xs text-ink-400">
+          Reuse a session to combine scenario frames with its video, telemetry, events, and analyst context.
+        </p>
+      </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
         {SCENARIOS.map((s) => (
@@ -132,9 +163,20 @@ export default function DemoScenariosPage() {
             </div>
             <div className="mt-4">
               {results[s.key] ? (
-                <div className="rounded-lg border border-green-100 bg-green-50 px-3 py-2 text-xs text-green-700">
-                  <CheckCircle2 className="mr-1.5 inline h-3.5 w-3.5" />
-                  {results[s.key]}
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-green-100 bg-green-50 px-3 py-2 text-xs text-green-700">
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle2 className="inline h-3.5 w-3.5" />
+                    {results[s.key]}
+                  </span>
+                  {/* UX-10 fix: allow rerunning without a page reload */}
+                  <button
+                    className="btn-ghost px-2 py-1 text-xs"
+                    disabled={busyKey === s.key}
+                    onClick={() => run(s.key)}
+                  >
+                    <FlaskConical className="h-3.5 w-3.5" />
+                    Run again
+                  </button>
                 </div>
               ) : (
                 <button

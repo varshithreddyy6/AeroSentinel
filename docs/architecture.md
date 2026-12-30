@@ -1,20 +1,20 @@
-# FlytBase Drone Security Analyst — Architecture
+# AeroSentinel Drone Security Analyst — Architecture
 
 ## 1. Design philosophy
 
 A **well-organized modular monolith**. All capabilities run from a single
 FastAPI process backed by SQLite. This keeps the deployment local, simple and
 inspectable while still separating concerns cleanly into modules. There is no
-distributed architecture and no vector database — SQLite FTS5 provides
-cross-domain full-text indexing, which is more than sufficient for this
-workload and avoids infrastructure that would be unused at this scale.
+distributed architecture and no vector database — SQLite FTS5 indexes frame
+captions, object descriptions and locations; telemetry is stored and queried
+separately by session/time, then correlated with frame timestamps.
 
 ## 2. High-level architecture
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │                         BROWSER (React SPA)                     │
-│  React + TS + Vite + Tailwind + React Router + TanStack Query  │
+│  React + TypeScript + Vite + Tailwind + React Router             │
 │  Hub-and-spoke navigation: Landing → SignIn → Features Hub      │
 │                          → Feature Workspace → Back to Hub      │
 └───────────────┬──────────────────────────────────────────────┘
@@ -23,8 +23,8 @@ workload and avoids infrastructure that would be unused at this scale.
 │                    FASTAPI APP (single process)                 │
 │                                                               │
 │  API layer (routers)                                          │
-│   auth · dashboard · monitoring · videos · frames ·           │
-│   events · alerts · telemetry · analyst                        │
+│   auth · dashboard · monitoring · patrol · patrol-stream      │
+│   videos · frames · events · alerts · telemetry · analyst     │
 │                                                               │
 │  Service layer                                               │
 │   video_processor · vision_analyzer · event_correlator       │
@@ -32,7 +32,7 @@ workload and avoids infrastructure that would be unused at this scale.
 │   video_summarizer                                            │
 │                                                               │
 │  Agent layer                                                 │
-│   analyst_agent (LangChain-style tool-calling planner)        │
+│   LangChain ReAct agent (optional LLM) + deterministic fallback │
 │   tools: FTS search · events · alerts · telemetry · summary   │
 │                                                               │
 │  Simulation layer                                            │
@@ -42,7 +42,7 @@ workload and avoids infrastructure that would be unused at this scale.
                 │ SQLAlchemy ORM
 ┌───────────────▼──────────────────────────────────────────────┐
 │                    SQLITE (WAL mode)                          │
-│  10 ORM tables + frames_fts (FTS5) + sync triggers           │
+│  11 ORM tables + frames_fts (FTS5) + sync triggers           │
 └──────────────────────────────────────────────────────────────┘
                 │
 ┌───────────────▼──────────────────────────────────────────────┐
@@ -59,17 +59,17 @@ workload and avoids infrastructure that would be unused at this scale.
 | `core/config.py` | Environment-driven settings (DB, vision provider, rules, limits) |
 | `core/security.py` | PBKDF2 password hashing, itsdangerous timed tokens |
 | `core/deps.py` | Auth dependency (`get_current_user`) |
-| `database/models.py` | 10 ORM models: User, MonitoringSession, Video, Frame, DetectedObject, Event, Alert, Telemetry, AgentConversation, AgentMessage |
+| `database/models.py` | 11 ORM models: User, MonitoringSession, Video, Frame, DetectedObject, ObjectTrack, Event, Alert, Telemetry, AgentConversation, AgentMessage |
 | `database/init_db.py` | Table + FTS5 index + sync triggers + indexes |
 | `database/db.py` | Engine, session, `get_db` |
-| `api/routes/*` | 9 routers (35 endpoints) |
+| `api/routes/*` | 11 routers (49 API operations in OpenAPI) |
 | `services/video_processor.py` | Upload, frame extraction (OpenCV), persistence, correlation |
 | `services/vision_analyzer.py` | Vision providers: HeuristicVision (default) + GeminiVision |
 | `services/event_correlator.py` | Observation → correlated events |
 | `services/alert_engine.py` | Event → rule evaluation → alerts |
 | `services/context_manager.py` | Per-session context for the analyst |
 | `services/event_summary.py` / `video_summarizer.py` | Evidence summaries |
-| `agent/analyst_agent.py` | LangChain-style planner + tool dispatch |
+| `agent/langchain_agent.py` | Real LangChain tools and ReAct agent when an LLM key is configured; database-grounded deterministic planner fallback |
 | `agent/tools.py` | DB-backed tools (FTS search, events, alerts, telemetry, summary) |
 | `agent/prompts.py` | Analyst system prompt |
 | `simulation/telemetry_simulator.py` | Threaded telemetry stream (start/pause/resume/stop) |
@@ -82,9 +82,9 @@ workload and avoids infrastructure that would be unused at this scale.
 | `services/api.ts` | Axios client, auth interceptor, `frameImageUrl()` |
 | `contexts/AuthContext.tsx` | Auth state, token storage, 401 redirect |
 | `components/ui.tsx`, `PageHeader`, `ProtectedRoute`, `layouts/AppHeader` | UI primitives & navigation |
-| `features.ts` | 12 feature definitions in 4 categories |
+| `features.ts` | 14 feature definitions in 4 categories |
 | `App.tsx` | Routing, protected workspace layout, catch-all |
-| `pages/*` | 12 feature pages |
+| `pages/*` | 14 feature pages |
 | `hooks/useAsync.ts` | Data fetching hook |
 
 ## 4. Key data flows
@@ -109,10 +109,11 @@ GET /monitoring/status → latest telemetry + active flag
 
 ### 4.3 Analyst question
 ```
-POST /analyst/chat → analyst_agent.chat
-  → planner selects DB tools based on the question
-  → tools read Frame/Event/Alert/Telemetry tables (never fabricate)
-  → answer + tool_calls + evidence returned
+POST /analyst/chat → LangChain ReAct agent when an LLM key is configured;
+                      otherwise the deterministic planner is used
+  → request-scoped DB tools read Frame/Event/Alert/Telemetry tables
+  → answer + tool_calls + evidence returned; default planner reports missing data
+  → hosted LLM prose should be reviewed against evidence
   → conversation + messages persisted for follow-ups
 ```
 
@@ -130,6 +131,7 @@ GET /frames/search?query=vehicle
 - **Video** — id, session_id, filename, duration, processing_status, sample_interval
 - **Frame** — id, video_id, session_id, frame_number, timestamp, image_path, caption, location, altitude, metadata
 - **DetectedObject** — id, frame_id, category, description, attributes, correlation_id
+- **ObjectTrack** — id, session_id, video_id, track_id, category, first/last seen, frame references, matching provenance
 - **Event** — id, session_id, category, start/end_time, location, description, severity, evidence, status
 - **Alert** — id, event_id, session_id, category, severity, message, evidence, acknowledged
 - **Telemetry** — id, session_id, timestamp, zone, lat/lon, altitude, speed, heading, battery, flight_status, is_simulated
@@ -142,13 +144,17 @@ GET /frames/search?query=vehicle
 
 ## 6. Vision pipeline
 
-Two providers behind one interface (`get_vision_analyzer`):
+Three providers behind one interface (`get_vision_analyzer`):
 
 - **HeuristicVision (default)** — real offline analysis: HSV colour
   segmentation, largest-blob detection, brightness/edge statistics. Produces
   colour/shape-based captions. Honest about being heuristic.
 - **GeminiVision** — calls the Gemini vision API when `GEMINI_API_KEY` is set.
-  Falls back to heuristic on error.
+  On error it raises `VisionProviderError` (it does not silently fall back to
+  heuristic, so failures are surfaced rather than masked). Any returned
+  confidence field is model-reported and uncalibrated.
+- **SimulatedVision** — returns scripted, explicitly labelled observations for
+  deterministic demo scenarios; it is not used as genuine model output.
 
 ## 7. Alert rules (configurable)
 

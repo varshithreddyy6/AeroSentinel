@@ -1,0 +1,16 @@
+DRONE SECURITY ANALYST - SCALABILITY EXPERIMENT RESULTS
+==============================================================================
+Database: SQLite (WAL) + FTS5. All measurements are real.
+
+insert 1000 frames: 11.928s (83.8 fps)
+insert 5000 frames: 65.728s (76.1 fps)
+insert 10000 frames: 156.646s (63.8 fps)
+insert 25000 frames: 557.891s (44.8 fps)
+search 1000 frames: p50 20.851ms p95 34.357ms max 35.529ms
+search 5000 frames: p50 17.893ms p95 34.371ms max 37.731ms
+search 10000 frames: p50 18.527ms p95 36.547ms max 42.07ms
+search 25000 frames: p50 18.449ms p95 37.286ms max 54.437ms
+dashboard 1000 frames: p50 0.372ms max 1.63ms
+dashboard 5000 frames: p50 0.343ms max 0.426ms
+dashboard 10000 frames: p50 0.327ms max 0.426ms
+dashboard 25000 frames: p50 0.35ms max 0.413ms

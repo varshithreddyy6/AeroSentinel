@@ -61,14 +61,14 @@ class AnalystAgent:
 
         if self.backend.startswith("llm"):
             try:
-                answer, tool_records, evidence = self._llm_loop(db, conversation, question, session_id)
+                answer, tool_records, evidence = self._llm_loop(db, conversation, question, session_id, user_id)
             except Exception as exc:  # LLM unavailable -> deterministic fallback
                 logger.warning("LLM agent failed (%s); using deterministic planner", exc)
-                answer, tool_records, evidence = self._planner(db, question, session_id)
+                answer, tool_records, evidence = self._planner(db, question, session_id, user_id)
                 tool_records = [r.model_dump() for r in tool_records]
                 self.backend_used = "deterministic-planner (llm-error)"
         else:
-            answer, tool_records, evidence = self._planner(db, question, session_id)
+            answer, tool_records, evidence = self._planner(db, question, session_id, user_id)
             tool_records = [r.model_dump() for r in tool_records]
             self.backend_used = "deterministic-planner"
 
@@ -99,9 +99,18 @@ class AnalystAgent:
         question: str,
     ) -> AgentConversation:
         if conversation_id:
-            conv = db.get(AgentConversation, conversation_id)
+            # SEC-02 fix: a supplied conversation ID must belong to the
+            # caller. A foreign ID is rejected (returns None -> new conversation
+            # is created instead of appending to another user's history).
+            conv = db.execute(
+                select(AgentConversation).where(
+                    AgentConversation.id == conversation_id,
+                    AgentConversation.user_id == user_id,
+                )
+            ).scalars().first()
             if conv is not None:
                 return conv
+            # Foreign conversation ID: do not reuse it; start a fresh one.
         conv = AgentConversation(
             user_id=user_id,
             session_id=session_id,
@@ -163,10 +172,10 @@ class AnalystAgent:
         }
 
     # ------------------------------------------------------------ LLM loop
-    def _llm_loop(self, db: Session, conversation, question: str, session_id: str | None):
+    def _llm_loop(self, db: Session, conversation, question: str, session_id: str | None, user_id: str):
         session_ctx = ""
         if session_id:
-            ctx = TOOL_FUNCTIONS["get_session_context"](db, session_id)
+            ctx = TOOL_FUNCTIONS["get_session_context"](db, session_id, user_id=user_id)
             session_ctx = ctx.get("context", {}).get("frames_total", "unknown")
         user_prompt = f"Session frames indexed: {session_ctx}\nQuestion: {question}"
         messages = [
@@ -191,6 +200,7 @@ class AnalystAgent:
                     args = {}
                 if session_id and args.get("session_id") is None and fn not in ("summarize_session", "get_session_context"):
                     args["session_id"] = session_id
+                args.setdefault("user_id", user_id)
                 func = TOOL_FUNCTIONS.get(fn)
                 if func is None:
                     result = {"error": f"unknown tool {fn}"}
@@ -244,7 +254,7 @@ class AnalystAgent:
             raise RuntimeError(f"LLM request failed: {exc}") from exc
 
     # ------------------------------------------------------------ deterministic planner
-    def _planner(self, db: Session, question: str, session_id: str | None):
+    def _planner(self, db: Session, question: str, session_id: str | None, user_id: str):
         q = question.lower()
         records: list[ToolCallRecord] = []
         evidence: dict = {}
@@ -252,6 +262,7 @@ class AnalystAgent:
         def run(tool: str, args: dict) -> dict:
             if session_id and args.get("session_id") is None:
                 args["session_id"] = session_id
+            args.setdefault("user_id", user_id)
             result = TOOL_FUNCTIONS[tool](db, **args)
             evidence[tool] = result
             records.append(
@@ -261,9 +272,30 @@ class AnalystAgent:
 
         today = datetime.now(timezone.utc).date()
 
+        # Answer recommendation questions from the action stored with the
+        # applicable rule-generated alert; never synthesize an action.
+        if (
+            re.search(r"\b(recommend|recommendation|recommended|action|advice)\b", q)
+            and re.search(r"\b(alert|safety|drone|battery|vehicle|loiter|restricted)\b", q)
+        ):
+            res = run("get_alerts", {})
+            alerts = res["results"]
+            if not alerts:
+                return "No alert with a recorded recommendation was found for this session.", records, evidence
+            lines = []
+            for alert in alerts:
+                line = f"- [{alert['severity']}] {alert['message']}"
+                action = alert.get("recommended_action")
+                if action:
+                    line += f" Recommended action: {action}"
+                else:
+                    line += " No recommended action is recorded."
+                lines.append(line)
+            return "Recorded alert recommendations:\n" + "\n".join(lines), records, evidence
+
         # 1. Summarize the monitoring session
         if re.search(r"summar|overview|recap", q):
-            sid = session_id or self._default_session(db)
+            sid = session_id or self._default_session(db, user_id)
             if sid:
                 res = run("summarize_session", {"session_id": sid})
                 summary = res["summary"]
@@ -444,11 +476,14 @@ class AnalystAgent:
             "telemetry, a location, or a time range."
         ), records, evidence
 
-    def _default_session(self, db: Session) -> str | None:
+    def _default_session(self, db: Session, user_id: str) -> str | None:
         from app.database.models import MonitoringSession
 
         row = db.execute(
-            select(MonitoringSession.id).order_by(MonitoringSession.created_at.desc()).limit(1)
+            select(MonitoringSession.id)
+            .where(MonitoringSession.user_id == user_id)
+            .order_by(MonitoringSession.created_at.desc())
+            .limit(1)
         ).scalars().first()
         return row
 

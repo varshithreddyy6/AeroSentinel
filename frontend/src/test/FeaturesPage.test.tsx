@@ -6,6 +6,7 @@ import { AuthProvider } from "../contexts/AuthContext";
 import { ProtectedRoute } from "../components/ProtectedRoute";
 
 vi.mock("../services/api", () => ({
+  AUTH_TOKEN_KEY: "dsa_token",
   api: {
     get: vi.fn().mockResolvedValue({ data: { id: "u1", email: "t@t.dev" } }),
     post: vi.fn(),
@@ -65,5 +66,6 @@ describe("FeaturesPage", () => {
     for (const title of expected) {
       expect(screen.getByText(title)).toBeInTheDocument();
     }
+    expect(screen.queryByText("t@t.dev")).not.toBeInTheDocument();
   });
 });

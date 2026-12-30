@@ -1,0 +1,120 @@
+{
+  "voice": "AI-generated masculine Indian English (en-IN), synthetic; not applicant-recorded",
+  "sample_rate": 48000,
+  "source_video": "recordings/AeroSentinel_FlytBase_Walkthrough_Final.mp4",
+  "timeline": "recordings/recording_timeline_submission.json",
+  "uniform_playback_speed": 1.12,
+  "segments": [
+    {
+      "id": "01-feature-hub",
+      "route": "/features",
+      "title": "Features Hub",
+      "text": "Welcome to AeroSentinel, a local prototype for drone-security analysis. This feature hub brings together fourteen workspaces for monitoring, investigation, video analysis, and review. The goal is traceability: source video and simulated telemetry become stored observations, searchable evidence, related events, and alerts. The application combines a React interface, FastAPI services, and SQLite full-text search. During this demonstration, all flight telemetry and scenario fixtures are labelled simulated. There is no physical drone or flight controller connected.",
+      "file": "recordings/narration_new/processed/01-feature-hub.mp3",
+      "duration_ms": 39226,
+      "start_ms": 2294,
+      "presentation_start_ms": 2048,
+      "presentation_duration_ms": 35023
+    },
+    {
+      "id": "02-live-monitoring",
+      "route": "/monitoring",
+      "title": "Live Drone Monitoring",
+      "text": "This monitoring workspace starts a named test session and displays validated battery, altitude, speed, heading, position, and zone values. I start the session, pause and resume the feed, then stop it; the controls follow the recorded session state. Safety rules check configured limits, including a twenty percent battery threshold and a maximum altitude of one hundred twenty metres. The resulting records remain available for later correlation with video frames and events. These readings are simulated test data, not measurements from an aircraft, and no flight command is sent.",
+      "file": "recordings/narration_new/processed/02-live-monitoring.mp3",
+      "duration_ms": 40828,
+      "start_ms": 42882,
+      "presentation_start_ms": 38287,
+      "presentation_duration_ms": 36454
+    },
+    {
+      "id": "03-demo-scenarios",
+      "route": "/demo-scenarios",
+      "title": "Deterministic Scenarios",
+      "text": "Next, deterministic scenarios add controlled observations to the same session. The repeated-vehicle example places a blue pickup at the main gate twice and records a probable repeat-entry event. A separate drone-safety example adds low-battery telemetry. Each fixture exercises the application rules and creates records that can be inspected in the alerts and analyst pages. The repeated vehicle is not a confirmed identity, and neither fixture describes a real incident. Scenario results are labelled simulated so they cannot be mistaken for live surveillance or aircraft telemetry.",
+      "file": "recordings/narration_new/processed/03-demo-scenarios.mp3",
+      "duration_ms": 40315,
+      "start_ms": 85055,
+      "presentation_start_ms": 75942,
+      "presentation_duration_ms": 35996
+    },
+    {
+      "id": "04-video-analysis",
+      "route": "/video-analysis",
+      "title": "Video Analysis",
+      "text": "Here I process the bundled yard-surveillance clip in this session. The pipeline samples frames with an offline OpenCV heuristic, then stores images, timestamps, captions, object records, and source links. This is real image processing, not a trained semantic detector; labels are heuristic, with no confidence score or verified identity. Live Operations replays the same session's prerecorded video with simulated telemetry; no drone is connected. I start the patrol, pause to check that the frame and T-plus clock freeze, then resume, stop, and reset. Stored evidence remains available for review.",
+      "file": "recordings/narration_new/processed/04-video-analysis.mp3",
+      "duration_ms": 40646,
+      "start_ms": 126928,
+      "presentation_start_ms": 113329,
+      "presentation_duration_ms": 36291
+    },
+    {
+      "id": "05-frame-explorer",
+      "route": "/frames",
+      "title": "Frame Explorer and Search",
+      "text": "Frame Explorer searches persisted evidence instead of running the vision pipeline again. I search for blue pickup truck and review matching frames with their numbers, timestamps, locations, captions, and object details. SQLite FTS five indexes frame text for full-text search, while structured filters can narrow results by object type or zone. Opening a result leads back to its stored image and metadata. These matches help an analyst locate evidence; they do not prove that a vehicle was correctly identified or that two sightings show the same vehicle.",
+      "file": "recordings/narration_new/processed/05-frame-explorer.mp3",
+      "duration_ms": 39322,
+      "start_ms": 205368,
+      "presentation_start_ms": 183364,
+      "presentation_duration_ms": 35109
+    },
+    {
+      "id": "06-security-alerts",
+      "route": "/alerts",
+      "title": "Security Alerts and Recommended Actions",
+      "text": "This page brings together alerts created by the event and safety rules. Each card shows the alert type, severity, supporting event information, and a recommended next step. For the simulated low-battery example, the rule suggests initiating a return-to-home sequence and landing at the dock. For a probable repeated vehicle, it suggests checking the visitor list and logging the visit. These recommendations come from configured rules and stored evidence, not an autonomous command. An operator must review the context before acting; the prototype does not control a drone.",
+      "file": "recordings/narration_new/processed/06-security-alerts.mp3",
+      "duration_ms": 39698,
+      "start_ms": 252122,
+      "presentation_start_ms": 225109,
+      "presentation_duration_ms": 35445
+    },
+    {
+      "id": "07-ai-analyst",
+      "route": "/analyst",
+      "title": "AI Security Analyst",
+      "text": "The analyst workspace answers questions by retrieving session records through database tools. I ask what action is recommended for the low-battery alert, then request a short session recap. The interface exposes which tools ran and the evidence returned, so the response can be checked against its source. The default planner is deterministic and grounded in the local database. An optional hosted language-model route exists, but it is not exercised in this run. A generated explanation is not a substitute for reviewing the underlying alert and frame evidence.",
+      "file": "recordings/narration_new/processed/07-ai-analyst.mp3",
+      "duration_ms": 37507,
+      "start_ms": 313538,
+      "presentation_start_ms": 279945,
+      "presentation_duration_ms": 33488
+    },
+    {
+      "id": "08-mission-control",
+      "route": "/mission-control",
+      "title": "Mission Control Replay",
+      "text": "Mission Control places stored video frames, telemetry, event markers, and drone position on a shared mission clock. I move through the session replay and compare the selected frame with the closest preceding telemetry and timeline events. This joined view helps an operator navigate between related records without switching session context. It is a replay of local stored data, not a live camera feed. The telemetry remains simulated, and the map is a visualization of the test session rather than a live aircraft location.",
+      "file": "recordings/narration_new/processed/08-mission-control.mp3",
+      "duration_ms": 35364,
+      "start_ms": 377810,
+      "presentation_start_ms": 337330,
+      "presentation_duration_ms": 31575
+    },
+    {
+      "id": "09-video-summary",
+      "route": "/summaries",
+      "title": "Video Summarization",
+      "text": "The summary workspace builds a concise recap from the selected session's saved frames, events, alerts, and telemetry. I choose the walkthrough session and generate its summary. The page identifies the summarizer and reports available counts, event categories, and telemetry extrema, with the supporting records still inspectable elsewhere in the application. The figures shown describe this particular test run and can vary with the session data. Treat the recap as a navigation aid, then verify any important conclusion against its linked evidence.",
+      "file": "recordings/narration_new/processed/09-video-summary.mp3",
+      "duration_ms": 36652,
+      "start_ms": 422219,
+      "presentation_start_ms": 376981,
+      "presentation_duration_ms": 32725
+    },
+    {
+      "id": "10-scalability",
+      "route": "/scalability.html",
+      "title": "Scalability and Closing",
+      "text": "The final page shows a local SQLite full-text benchmark at one thousand, five thousand, ten thousand, and twenty-five thousand frames; every search and dashboard run verified the exact row count. At twenty-five thousand, search median was ten point two zero two milliseconds and p95 was twenty-three point zero zero eight. Dashboard median was zero point four zero four milliseconds; inserts ran at one hundred four point two frames per second. This meets the formal fifty-millisecond p95 target, but exceeds the separate twenty-millisecond audit threshold. The prior corrected run measured sixteen point six six one milliseconds p95; an earlier run measured thirty-seven point two eight six, showing load-dependent variation. These local SQLite measurements are not an SLA or production guarantee. The voice is synthetic, not applicant-recorded. Real drone integration, trained vision, and hosted language models remain outside this test.",
+      "file": "recordings/narration_new/processed/10-scalability.mp3",
+      "duration_ms": 53920,
+      "start_ms": 467982,
+      "presentation_start_ms": 417841,
+      "presentation_duration_ms": 48143
+    }
+  ],
+  "raw_capture_note": "Cue start_ms values were measured from the unscaled Playwright capture (not included in the archive); presentation_start_ms and presentation_duration_ms describe the final MP4."
+}

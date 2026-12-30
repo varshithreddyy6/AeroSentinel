@@ -5,11 +5,32 @@ import { useAuth } from "../contexts/AuthContext";
 import { errorMessage } from "../services/api";
 import { BrandName, Logo } from "../layouts/AppHeader";
 
+const WORKSPACE_ROUTES = new Set([
+  "/features",
+  "/monitoring",
+  "/mission-control",
+  "/live-operations",
+  "/video-analysis",
+  "/telemetry",
+  "/events",
+  "/event-summaries",
+  "/alerts",
+  "/frames",
+  "/analyst",
+  "/summaries",
+  "/demo-scenarios",
+  "/analytics",
+  "/system",
+]);
+
 export default function SignInPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? "/features";
+  const requestedFrom = (location.state as { from?: string } | null)?.from;
+  // A successful login must never send the user back to the public landing
+  // page (or an arbitrary/unknown URL). Preserve only known workspace routes.
+  const from = requestedFrom && WORKSPACE_ROUTES.has(requestedFrom) ? requestedFrom : "/features";
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -190,20 +211,6 @@ export default function SignInPage() {
               )}
             </button>
           </form>
-
-          <div className="mt-6 rounded-xl border border-line bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Demo account</p>
-            <p className="mt-1.5 font-mono text-xs text-ink-700">
-              Email: <span className="font-semibold">demo@flytbase.dev</span>
-            </p>
-            <p className="font-mono text-xs text-ink-700">
-              Password: <span className="font-semibold">password123</span>
-            </p>
-            <p className="mt-1.5 text-[11px] text-ink-400">
-              Or register a new local account above - no email verification required for this local
-              demonstration.
-            </p>
-          </div>
 
           <p className="mt-6 text-center text-sm text-ink-500">
             Just exploring?{" "}

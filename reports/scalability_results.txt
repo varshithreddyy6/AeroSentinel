@@ -1,16 +1,19 @@
 DRONE SECURITY ANALYST - SCALABILITY EXPERIMENT RESULTS
 ==============================================================================
-Database: SQLite (WAL) + FTS5. All measurements are real.
+Database: SQLite (WAL) + FTS5. Local single-machine measurements; not a production capacity claim.
+Scale validation: each search/dashboard run checked the exact frames-table row count before timing.
+p95: nearest-rank percentile over 25 searches (five terms × five repetitions).
+Platform: Linux-6.1.189+-x86_64-with-glibc2.41 | Python 3.13.18 | SQLite 3.46.1
 
-insert 1000 frames: 0.492s (2032.9 fps)
-insert 5000 frames: 6.083s (822.0 fps)
-insert 10000 frames: 32.05s (312.0 fps)
-insert 25000 frames: 179.126s (139.6 fps)
-search 1000 frames: p50 7.645ms p95 15.314ms max 16.825ms
-search 5000 frames: p50 7.448ms p95 14.394ms max 14.581ms
-search 10000 frames: p50 7.453ms p95 14.476ms max 14.826ms
-search 25000 frames: p50 7.391ms p95 14.001ms max 14.31ms
-dashboard 1000 frames: p50 0.301ms max 0.921ms
-dashboard 5000 frames: p50 0.265ms max 0.338ms
-dashboard 10000 frames: p50 0.264ms max 0.32ms
-dashboard 25000 frames: p50 0.27ms max 0.303ms
+insert 1000 frames: 0.603s (1658.3 fps)
+insert 5000 frames: 6.84s (731.0 fps)
+insert 10000 frames: 39.076s (255.9 fps)
+insert 25000 frames: 239.822s (104.2 fps)
+search 1000 frames: p50 0.371ms p95 0.62ms max 0.638ms
+search 5000 frames: p50 1.306ms p95 2.31ms max 2.346ms
+search 10000 frames: p50 3.284ms p95 5.969ms max 6.138ms
+search 25000 frames: p50 10.202ms p95 23.008ms max 27.175ms
+dashboard 1000 frames: p50 0.06ms max 0.178ms
+dashboard 5000 frames: p50 0.097ms max 0.197ms
+dashboard 10000 frames: p50 0.15ms max 0.335ms
+dashboard 25000 frames: p50 0.404ms max 0.745ms

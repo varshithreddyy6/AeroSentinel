@@ -10,11 +10,21 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.database.models import Alert, DetectedObject, Event, Frame, Telemetry
+from app.database.models import Alert, DetectedObject, Event, Frame, MonitoringSession, Telemetry
 
 
-def session_context(db: Session, session_id: str, recent_limit: int = 8) -> dict:
-    """Return a bounded, database-backed context bundle for a session."""
+def session_context(db: Session, session_id: str, recent_limit: int = 8, user_id: str | None = None) -> dict:
+    """Return a bounded, database-backed context bundle for a session.
+
+    H3/C1: verifies the session exists and (when ``user_id`` is given) is
+    owned by that user; raises ValueError otherwise.
+    """
+    session = db.get(MonitoringSession, session_id)
+    if session is None:
+        raise ValueError("Session not found")
+    if user_id is not None and session.user_id != user_id:
+        raise ValueError("Session not found")
+
     frames_total = db.execute(
         select(func.count(Frame.id)).where(Frame.session_id == session_id)
     ).scalar_one()

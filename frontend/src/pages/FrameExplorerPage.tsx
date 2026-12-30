@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Search, Images, MapPin, Clock, Layers } from "lucide-react";
-import { api, errorMessage, frameImageUrl } from "../services/api";
+import { api, errorMessage } from "../services/api";
 import { PageHeader } from "../components/PageHeader";
+import { FrameImage } from "../components/FrameImage";
 import { Badge, EmptyState, ErrorBanner, LoadingState, Modal } from "../components/ui";
 import type { Frame } from "../types/api";
+import { formatLocalTime, formatLocalTimestamp } from "../utils/dates";
 
 interface SearchResult {
   frame: Frame;
@@ -18,23 +20,27 @@ export default function FrameExplorerPage() {
   const [location, setLocation] = useState("");
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Frame | null>(null);
+
+  const searchParams = () => ({
+    query: query || undefined,
+    object_type: objectType || undefined,
+    object_description: objectDesc || undefined,
+    location: location || undefined,
+    limit: 40,
+  });
 
   const runSearch = async () => {
     setLoading(true);
     setError(null);
+    setHasMore(false);
     try {
-      const res = await api.get<SearchResult[]>("/frames/search", {
-        params: {
-          query: query || undefined,
-          object_type: objectType || undefined,
-          object_description: objectDesc || undefined,
-          location: location || undefined,
-          limit: 40,
-        },
-      });
+      const res = await api.get<SearchResult[]>("/frames/search", { params: searchParams() });
       setResults(res.data);
+      setHasMore(res.data.length === 40);
     } catch (e) {
       setError(errorMessage(e, "Search failed"));
       setResults(null);
@@ -43,11 +49,29 @@ export default function FrameExplorerPage() {
     }
   };
 
+  const loadMore = async () => {
+    if (!results) return;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const res = await api.get<SearchResult[]>("/frames/search", {
+        params: { ...searchParams(), offset: results.length },
+      });
+      const next = res.data;
+      setResults((prev) => (prev ? [...prev, ...next] : next));
+      setHasMore(next.length === 40);
+    } catch (e) {
+      setError(errorMessage(e, "Failed to load more results"));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         title="Frame Explorer & Search"
-        description="Every processed frame is indexed with caption, objects, location and timestamp. Search with full text (SQLite FTS5) or structured filters."
+        description="Search stored captions, objects, locations and timestamps with SQLite FTS5 or structured filters. Demo/source imagery and scripted observations are labelled; heuristic labels are not verified identities."
       />
 
       <div className="card mb-6 p-5">
@@ -154,8 +178,8 @@ export default function FrameExplorerPage() {
                 onClick={() => setSelected(r.frame)}
                 className="group overflow-hidden rounded-xl border border-line bg-white text-left transition-all hover:-translate-y-0.5 hover:shadow-card-hover"
               >
-                <img
-                  src={frameImageUrl(r.frame.id)}
+                <FrameImage
+                  frameId={r.frame.id}
                   alt={`Frame ${r.frame.frame_number}`}
                   className="aspect-video w-full object-cover"
                 />
@@ -163,7 +187,7 @@ export default function FrameExplorerPage() {
                   <p className="line-clamp-2 text-xs leading-relaxed text-ink-700">{r.frame.caption}</p>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <Badge tone="neutral">#{r.frame.frame_number}</Badge>
-                    <Badge tone="info">{new Date(r.frame.timestamp).toLocaleTimeString()}</Badge>
+                    <Badge tone="info">{formatLocalTime(r.frame.timestamp)}</Badge>
                     {r.frame.location && <Badge tone="brand">{r.frame.location}</Badge>}
                   </div>
                   {r.frame.objects.length > 0 && (
@@ -179,14 +203,22 @@ export default function FrameExplorerPage() {
               </button>
             ))}
           </div>
+          {/* M6: incremental "Load more" using offset */}
+          {hasMore && (
+            <div className="mt-6">
+              <button className="btn-ghost w-full" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? "Loading…" : "Load more results"}
+              </button>
+            </div>
+          )}
         </>
       )}
 
       <Modal open={selected !== null} title="Frame detail" onClose={() => setSelected(null)}>
         {selected && (
           <div className="space-y-4 text-sm">
-            <img
-              src={frameImageUrl(selected.id)}
+            <FrameImage
+              frameId={selected.id}
               alt={`Frame ${selected.frame_number}`}
               className="w-full rounded-xl border border-line"
             />
@@ -201,7 +233,7 @@ export default function FrameExplorerPage() {
               </div>
               <div>
                 <p className="text-ink-400">Timestamp</p>
-                <p className="font-medium text-ink-900">{new Date(selected.timestamp).toLocaleString()}</p>
+                <p className="font-medium text-ink-900">{formatLocalTimestamp(selected.timestamp)}</p>
               </div>
               <div>
                 <p className="text-ink-400">Location</p>
@@ -224,7 +256,7 @@ export default function FrameExplorerPage() {
                     <Badge tone="brand">{o.category}</Badge>
                     <span className="text-ink-700">{o.description}</span>
                     {o.confidence != null && (
-                      <span className="text-xs text-ink-400">confidence: {o.confidence}</span>
+                      <span className="text-xs text-ink-400">model-reported (uncalibrated): {o.confidence}</span>
                     )}
                   </div>
                 ))}
@@ -233,12 +265,17 @@ export default function FrameExplorerPage() {
             </div>
             {selected.metadata?.simulated && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-                This observation is SIMULATED scenario output, not genuine VLM analysis.
+                SIMULATED scenario imagery and labels; not genuine VLM analysis or a real-world observation.
               </p>
             )}
             <p className="text-[11px] text-ink-400">
               Vision provider: <span className="font-mono">{selected.metadata?.vision_provider ?? "unknown"}</span>
             </p>
+            {selected.metadata?.vision_provider === "heuristic" && (
+              <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                Local OpenCV colour/shape heuristic; not a trained VLM. No confidence score is available, and object labels are not verified.
+              </p>
+            )}
           </div>
         )}
       </Modal>

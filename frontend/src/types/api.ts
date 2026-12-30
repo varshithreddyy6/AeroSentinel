@@ -143,3 +143,73 @@ export interface DashboardSummary {
     alerts: number;
   }>;
 }
+
+export interface PatrolTimeline {
+  session_id: string;
+  session_name: string;
+  drone_id: string;
+  status: string;
+  start_time: string | null;
+  end_time: string | null;
+  simulation_label: string;
+  frames: Array<{
+    id: string;
+    frame_number: number;
+    timestamp: string;
+    caption: string;
+    location: string;
+    altitude: number | null;
+    objects: Array<{ id: string; category: string; description: string; confidence: number | null }>;
+    metadata: Record<string, unknown>;
+  }>;
+  telemetry: Array<{
+    id: string;
+    timestamp: string;
+    zone: string;
+    latitude: number;
+    longitude: number;
+    altitude: number;
+    speed: number;
+    heading: number;
+    battery: number;
+    flight_status: string;
+    is_simulated: boolean;
+  }>;
+  events: Array<{
+    id: string;
+    category: string;
+    start_time: string;
+    end_time: string | null;
+    location: string;
+    description: string;
+    severity: string;
+    status: string;
+    evidence: Record<string, unknown>;
+  }>;
+  alerts: Array<{
+    id: string;
+    event_id: string | null;
+    category: string;
+    severity: string;
+    message: string;
+    evidence: Record<string, unknown>;
+    acknowledged: boolean;
+    acknowledged_at: string | null;
+    created_at: string;
+  }>;
+  severity_counts: Record<string, number>;
+}
+
+export interface PatrolStreamStatus {
+  session_id: string;
+  state: "docked" | "launching" | "patrol" | "returning" | "paused" | "failed";
+  frame_index: number;
+  mission_time_seconds: number;
+  video_path: string | null;
+  sample_interval: number | null;
+  speed: number;
+  duration_seconds: number;
+  running: boolean;
+  simulation_label: string;
+  simulated: boolean;
+}

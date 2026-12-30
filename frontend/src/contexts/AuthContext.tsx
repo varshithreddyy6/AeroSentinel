@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api } from "../services/api";
+import { AUTH_TOKEN_KEY, api } from "../services/api";
 import type { User } from "../types/api";
 
 interface AuthState {
@@ -16,7 +16,8 @@ interface AuthState {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
@@ -27,7 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const stored = localStorage.getItem("dsa_token");
+    const stored = localStorage.getItem(AUTH_TOKEN_KEY);
     if (!stored) {
       setLoading(false);
       return;
@@ -35,11 +36,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api
       .get<User>("/auth/me")
       .then((res) => {
+        // Do not let a late bootstrap response replace a token established by
+        // a newer login while session restoration was in flight.
+        if (localStorage.getItem(AUTH_TOKEN_KEY) !== stored) return;
         setToken(stored);
         setUser(res.data);
       })
       .catch(() => {
-        localStorage.removeItem("dsa_token");
+        // A failed validation only invalidates the same token it checked.
+        // Login/logout may have replaced it while this request was pending.
+        if (localStorage.getItem(AUTH_TOKEN_KEY) === stored) {
+          localStorage.removeItem(AUTH_TOKEN_KEY);
+        }
       })
       .finally(() => setLoading(false));
   }, []);
@@ -49,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       password,
     });
-    localStorage.setItem("dsa_token", res.data.access_token);
+    localStorage.setItem(AUTH_TOKEN_KEY, res.data.access_token);
     setToken(res.data.access_token);
     setUser(res.data.user);
   }, []);
@@ -59,20 +67,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       password,
     });
-    localStorage.setItem("dsa_token", res.data.access_token);
+    localStorage.setItem(AUTH_TOKEN_KEY, res.data.access_token);
     setToken(res.data.access_token);
     setUser(res.data.user);
   }, []);
 
-  const logout = useCallback(() => {
-    localStorage.removeItem("dsa_token");
+  const logout = useCallback(async () => {
+    try {
+      // Revoke all server-side tokens before dropping the client credential.
+      // The local session is still cleared if the API is unreachable.
+      if (localStorage.getItem(AUTH_TOKEN_KEY)) {
+        await api.post("/auth/logout");
+      }
+    } catch {
+      // Local logout must remain available during an API outage.
+    } finally {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      setToken(null);
+      setUser(null);
+    }
+  }, []);
+
+  const deleteAccount = useCallback(async () => {
+    // F-15: delete the account and all owned data on the server, then clear
+    // the local session and return to sign-in.
+    await api.delete("/auth/account");
+    localStorage.removeItem(AUTH_TOKEN_KEY);
     setToken(null);
     setUser(null);
   }, []);
 
   const value = useMemo(
-    () => ({ user, token, loading, login, register, logout }),
-    [user, token, loading, login, register, logout]
+    () => ({ user, token, loading, login, register, logout, deleteAccount }),
+    [user, token, loading, login, register, logout, deleteAccount]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

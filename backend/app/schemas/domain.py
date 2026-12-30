@@ -64,6 +64,7 @@ class AlertOut(BaseModel):
     session_id: str
     category: str
     severity: str
+    location: str = ""
     message: str
     evidence: dict = {}
     acknowledged: bool
@@ -87,7 +88,7 @@ class TelemetryQueryOut(BaseModel):
 
 # ---------------------------------------------------------------- analyst
 class ChatRequest(BaseModel):
-    question: str = "Tell me what happened"
+    question: str = Field(min_length=1, max_length=4000)
     session_id: str | None = None
     conversation_id: str | None = None
 

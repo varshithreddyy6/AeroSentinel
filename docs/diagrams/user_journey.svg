@@ -1,65 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 460" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">AeroSentinel user journey and feature hub</title>
+  <desc id="desc">A landing page leads to sign-in, then to a hub of fourteen feature workspaces grouped into four categories.</desc>
   <defs>
-    <marker id="arrow3" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
       <path d="M0,0 L8,3 L0,6 Z" fill="#1E4D7B"/>
     </marker>
   </defs>
   <style>
-    .node { fill: #ffffff; stroke: #1E4D7B; stroke-width: 2; }
-    .hub { fill: #16324F; stroke: #16324F; }
-    .hub-text { fill: #ffffff; font-size: 14px; font-weight: 700; }
-    .node-text { fill: #1A2332; font-size: 13px; font-weight: 600; }
-    .sub-text { fill: #44546A; font-size: 11px; }
+    .bg { fill: #F6F8FB; }
+    .node { fill: #fff; stroke: #1E4D7B; stroke-width: 2; }
+    .hub { fill: #16324F; stroke: #16324F; stroke-width: 2; }
+    .hub-title { fill: #fff; font-size: 16px; font-weight: 700; }
+    .hub-sub { fill: #D6E4F2; font-size: 12px; }
+    .node-title { fill: #1A2332; font-size: 14px; font-weight: 700; }
+    .node-sub { fill: #44546A; font-size: 11px; }
     .title { fill: #16324F; font-size: 22px; font-weight: 700; }
-    .arrow-label { fill: #1E4D7B; font-size: 10px; font-weight: 600; }
-    .feature { fill: #EEF3F8; stroke: #1E4D7B; stroke-width: 1.5; }
+    .label { fill: #1E4D7B; font-size: 10px; font-weight: 700; }
+    .group { fill: #fff; stroke: #C6D5E4; stroke-width: 1.5; }
+    .group-title { fill: #16324F; font-size: 13px; font-weight: 700; }
+    .group-text { fill: #44546A; font-size: 11px; }
+    .foot { fill: #63758A; font-size: 10px; }
   </style>
 
-  <rect x="0" y="0" width="960" height="460" fill="#F6F8FB"/>
+  <rect class="bg" x="0" y="0" width="960" height="600"/>
   <text x="480" y="34" text-anchor="middle" class="title">User Journey — Hub-and-Spoke Navigation</text>
 
-  <!-- Landing -->
-  <rect x="40" y="90" width="150" height="70" class="node"/>
-  <text x="60" y="118" class="node-text">Landing Page</text>
-  <text x="60" y="140" class="sub-text">hero + Get Started CTA</text>
+  <rect x="28" y="70" width="175" height="82" rx="12" class="node"/>
+  <text x="48" y="102" class="node-title">Landing page</text>
+  <text x="48" y="124" class="node-sub">Product overview + Get Started</text>
 
-  <line x1="190" y1="125" x2="230" y2="125" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow3)"/>
-  <text x="198" y="118" class="arrow-label">navigate</text>
+  <line x1="203" y1="111" x2="238" y2="111" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="204" y="99" class="label">sign in</text>
 
-  <!-- Sign-in -->
-  <rect x="230" y="90" width="150" height="70" class="node"/>
-  <text x="250" y="118" class="node-text">Sign In</text>
-  <text x="250" y="140" class="sub-text">demo credentials</text>
+  <rect x="242" y="70" width="175" height="82" rx="12" class="node"/>
+  <text x="262" y="102" class="node-title">Authentication</text>
+  <text x="262" y="124" class="node-sub">Protected local workspace</text>
 
-  <line x1="380" y1="125" x2="420" y2="125" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow3)"/>
-  <text x="388" y="118" class="arrow-label">authenticated</text>
+  <line x1="417" y1="111" x2="448" y2="111" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow)"/>
 
-  <!-- Features Hub (center) -->
-  <rect x="420" y="60" width="180" height="130" class="hub"/>
-  <text x="510" y="98" text-anchor="middle" class="hub-text">Features Hub</text>
-  <text x="510" y="120" text-anchor="middle" class="hub-text" font-size="12">12 feature cards</text>
-  <text x="510" y="140" text-anchor="middle" class="sub-text" fill="#BFD3E6">central navigation</text>
+  <rect x="452" y="58" width="196" height="106" rx="14" class="hub"/>
+  <text x="550" y="99" text-anchor="middle" class="hub-title">Features Hub</text>
+  <text x="550" y="123" text-anchor="middle" class="hub-sub">14 workspace cards · 4 categories</text>
+  <text x="550" y="143" text-anchor="middle" class="hub-sub">Central navigation point</text>
 
-  <!-- Feature workspace -->
-  <rect x="660" y="90" width="260" height="70" class="node"/>
-  <text x="680" y="118" class="node-text">Feature Workspace</text>
-  <text x="680" y="140" class="sub-text">e.g. Live Monitoring · Video Analysis</text>
+  <line x1="648" y1="111" x2="680" y2="111" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="648" y="99" class="label">open</text>
 
-  <line x1="600" y1="125" x2="658" y2="125" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow3)"/>
-  <text x="608" y="118" class="arrow-label">open feature</text>
+  <rect x="684" y="70" width="248" height="82" rx="12" class="node"/>
+  <text x="704" y="102" class="node-title">Feature workspace</text>
+  <text x="704" y="124" class="node-sub">Operational page with Back to Features</text>
 
-  <!-- Return arrow -->
-  <path d="M790 160 C 790 240, 600 240, 600 190" fill="none" stroke="#1E4D7B" stroke-width="2" marker-end="url(#arrow3)" stroke-dasharray="6 4"/>
-  <text x="640" y="250" class="arrow-label">Back to Features</text>
+  <path d="M810 152 C810 198 550 206 550 164" fill="none" stroke="#1E4D7B" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
+  <text x="649" y="194" class="label">return to hub</text>
 
-  <!-- Feature list under hub -->
-  <text x="420" y="230" class="sub-text" font-weight="700" fill="#16324F">All 12 feature workspaces:</text>
-  <rect x="420" y="242" width="880" height="170" class="feature" rx="8"/>
-  <text x="435" y="266" class="sub-text">1. Live Drone Monitoring        2. Video Analysis          3. Telemetry Dashboard</text>
-  <text x="435" y="288" class="sub-text">4. Event Detection              5. Event Summaries         6. Security Alerts</text>
-  <text x="435" y="310" class="sub-text">7. Frame Explorer               8. AI Security Analyst     9. Video Summaries</text>
-  <text x="435" y="332" class="sub-text">10. Demo Scenarios              11. System Analytics      12. System Info</text>
+  <text x="32" y="236" class="group-title">Fourteen workspaces grouped by purpose</text>
 
-  <text x="435" y="378" class="sub-text">No permanent all-features sidebar — every feature is reached through the hub and left via "Back to Features".</text>
-  <text x="435" y="400" class="sub-text">Each card navigates to a real, working page; no cards for unimplemented features.</text>
+  <rect x="28" y="252" width="442" height="136" rx="12" class="group"/>
+  <text x="48" y="278" class="group-title">Monitoring &amp; Intelligence</text>
+  <text x="48" y="302" class="group-text">1  Live Drone Monitoring</text>
+  <text x="48" y="321" class="group-text">2  Mission Control</text>
+  <text x="48" y="340" class="group-text">3  Live Operations</text>
+  <text x="250" y="302" class="group-text">4  Video Analysis</text>
+  <text x="250" y="321" class="group-text">5  Telemetry Monitoring</text>
+
+  <rect x="490" y="252" width="442" height="136" rx="12" class="group"/>
+  <text x="510" y="278" class="group-title">Security Investigation</text>
+  <text x="510" y="302" class="group-text">6  Event Detection &amp; Activity Logs</text>
+  <text x="510" y="321" class="group-text">7  Security Alerts</text>
+  <text x="510" y="340" class="group-text">8  Frame Explorer &amp; Search</text>
+
+  <rect x="28" y="406" width="442" height="136" rx="12" class="group"/>
+  <text x="48" y="432" class="group-title">AI Capabilities</text>
+  <text x="48" y="456" class="group-text">9   AI Security Analyst</text>
+  <text x="48" y="475" class="group-text">10  Contextual Event Summaries</text>
+  <text x="48" y="494" class="group-text">11  Video Summarization</text>
+
+  <rect x="490" y="406" width="442" height="136" rx="12" class="group"/>
+  <text x="510" y="432" class="group-title">System &amp; Validation</text>
+  <text x="510" y="456" class="group-text">12  Demo Scenarios</text>
+  <text x="510" y="475" class="group-text">13  System Analytics</text>
+  <text x="510" y="494" class="group-text">14  Testing &amp; System Information</text>
+
+  <text x="480" y="574" text-anchor="middle" class="foot">No permanent feature sidebar: enter from the hub and return using “Back to Features”.</text>
 </svg>

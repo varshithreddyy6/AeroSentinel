@@ -1,4 +1,8 @@
-"""Telemetry endpoints: list records and the latest reading."""
+"""Telemetry endpoints: list records and the latest reading.
+
+C1 fix: all queries are scoped to the requesting user via their
+monitoring sessions.
+"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -7,11 +11,17 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
 from app.database.db import get_db
-from app.database.models import Telemetry, User
+from app.database.models import MonitoringSession, Telemetry, User
 from app.schemas.domain import TelemetryQueryOut
 from app.schemas.monitoring import TelemetryOut
 
 router = APIRouter(prefix="/api/telemetry", tags=["telemetry"])
+
+
+def _scope(stmt, user_id: str):
+    return stmt.join(MonitoringSession, Telemetry.session_id == MonitoringSession.id).where(
+        MonitoringSession.user_id == user_id
+    )
 
 
 @router.get("", response_model=TelemetryQueryOut)
@@ -21,7 +31,7 @@ def list_telemetry(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    stmt = select(Telemetry).order_by(Telemetry.timestamp.desc()).limit(limit)
+    stmt = _scope(select(Telemetry), user.id).order_by(Telemetry.timestamp.desc()).limit(limit)
     if session_id:
         stmt = stmt.where(Telemetry.session_id == session_id)
     rows = db.execute(stmt).scalars().all()
@@ -51,7 +61,7 @@ def latest_telemetry(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    stmt = select(Telemetry).order_by(Telemetry.timestamp.desc()).limit(1)
+    stmt = _scope(select(Telemetry), user.id).order_by(Telemetry.timestamp.desc()).limit(1)
     if session_id:
         stmt = stmt.where(Telemetry.session_id == session_id)
     row = db.execute(stmt).scalars().first()

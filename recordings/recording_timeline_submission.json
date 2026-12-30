@@ -1,0 +1,78 @@
+{
+  "capture_note": "start_ms values are offsets in the raw capture; divide by playback_speed for final presentation offsets.",
+  "playback_speed": 1.12,
+  "scenes": [
+    {
+      "id": "01-feature-hub",
+      "title": "Features Hub",
+      "route": "/features",
+      "start_ms": 2294,
+      "narration_ms": 39226
+    },
+    {
+      "id": "02-live-monitoring",
+      "title": "Live Drone Monitoring",
+      "route": "/monitoring",
+      "start_ms": 42882,
+      "narration_ms": 40828
+    },
+    {
+      "id": "03-demo-scenarios",
+      "title": "Deterministic Scenarios",
+      "route": "/demo-scenarios",
+      "start_ms": 85055,
+      "narration_ms": 40315
+    },
+    {
+      "id": "04-video-analysis",
+      "title": "Video Analysis",
+      "route": "/video-analysis",
+      "start_ms": 126928,
+      "narration_ms": 40646
+    },
+    {
+      "id": "05-frame-explorer",
+      "title": "Frame Explorer and Search",
+      "route": "/frames",
+      "start_ms": 205368,
+      "narration_ms": 39322
+    },
+    {
+      "id": "06-security-alerts",
+      "title": "Security Alerts and Recommended Actions",
+      "route": "/alerts",
+      "start_ms": 252122,
+      "narration_ms": 39698
+    },
+    {
+      "id": "07-ai-analyst",
+      "title": "AI Security Analyst",
+      "route": "/analyst",
+      "start_ms": 313538,
+      "narration_ms": 37507
+    },
+    {
+      "id": "08-mission-control",
+      "title": "Mission Control Replay",
+      "route": "/mission-control",
+      "start_ms": 377810,
+      "narration_ms": 35364
+    },
+    {
+      "id": "09-video-summary",
+      "title": "Video Summarization",
+      "route": "/summaries",
+      "start_ms": 422219,
+      "narration_ms": 36652
+    },
+    {
+      "id": "10-scalability",
+      "title": "Scalability and Closing",
+      "route": "/scalability.html",
+      "start_ms": 467982,
+      "narration_ms": 53920
+    }
+  ],
+  "presentation_video": "recordings/AeroSentinel_FlytBase_Walkthrough_Final.mp4",
+  "raw_capture_note": "Cue offsets were measured on recordings/AeroSentinel_FlytBase_Submission_Capture.webm; that intermediate raw WebM is intentionally excluded from the submission archive."
+}

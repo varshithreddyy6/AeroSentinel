@@ -1,4 +1,4 @@
-# FlytBase Drone Security Analyst — Model & Provider Comparison
+# AeroSentinel Drone Security Analyst — Model & Provider Comparison
 
 This document records the **honest** reasoning behind the vision-model and
 agent-model choices, including the trade-offs and the limitations of each option.
@@ -42,11 +42,13 @@ vision API key is available.
 
 **What it is:** Calls the Gemini `generateContent` API with the frame as an
 inline image and a structured-JSON prompt. Returns caption, scene, activity and
-a list of objects with **real** confidence scores.
+a list of objects. The prompt may ask the model for a confidence value; if
+returned, that value is **model-reported and uncalibrated**, not an independently
+measured probability.
 
 **Strengths:**
 - Genuine semantic vision understanding (a real multimodal model).
-- Returns real confidence values the heuristic provider cannot.
+- Can return model-reported confidence fields when prompted; these are not calibrated and need validation before operational use.
 - Better object descriptions and scene understanding.
 
 **Limitations (honest):**
@@ -56,8 +58,9 @@ a list of objects with **real** confidence scores.
   processor records the error (it does not silently degrade to fake output).
 - Rate limits and quota apply at scale.
 
-**When to use:** production-grade semantic analysis where accuracy and
-confidence matter and API cost/latency are acceptable.
+**When to use:** an optional semantic-analysis path for exploratory review
+when API cost/latency are acceptable. Do not treat generated confidence fields
+as calibrated probabilities without a separate evaluation.
 
 ### 1.3 SimulatedVision (`VISION_PROVIDER=simulated`, scenario fixtures)
 
@@ -88,13 +91,16 @@ The analyst uses a ReAct-style tool-calling loop. Two backends:
 
 - OpenAI-compatible `/chat/completions` with native function/tool calling.
 - The LLM decides which DB tools to call; results are fed back until it
-  produces a final answer (`model_backend: "llm:<model>"`).
-- Reported backend is the actual model used.
+  produces a final answer (`model_backend: "langchain:<model>"` when successful).
+- The implementation uses real LangChain tool objects with LangGraph's ReAct
+  agent; the reported backend is `langchain:<model>` when that path succeeds.
 
-**Strengths:** flexible natural-language reasoning, multi-step tool plans.
-**Limitations:** requires an API key + network; cost/latency; if the LLM is
-unavailable, it falls back to the deterministic planner (and the response is
-labelled accordingly).
+**Strengths:** flexible natural-language reasoning and multi-step tool plans.
+**Limitations:** requires an API key + network; cost/latency; if the LLM or
+agent run fails, it falls back to the deterministic planner (labelled
+accordingly). The model may still produce unsupported prose, so review its
+answer against returned evidence; this hosted path was not exercised in the
+current verification.
 
 ### 2.2 Deterministic planner (default — no `LLM_API_KEY`)
 
@@ -123,7 +129,7 @@ An LLM backend can be enabled without changing the tool interface.
 |---------------|----------------------|-----------|
 | Fit for text search | Excellent for keyword/phrase over captions, descriptions, locations | Overkill for this corpus |
 | Infrastructure | Zero — built into SQLite | Extra service (Qdrant/Milvus/pgvector) |
-| Scalability for this scale | p50 ~7.4ms at 25k frames (measured) | Comparable but unnecessary |
+| Scalability for this scale | Latest isolated run: p50 10.202ms / p95 23.008ms at 25k frames; each read scale was row-count checked. Prior corrected run p95 16.661ms; earlier recorded run p95 37.286ms. Local, load-dependent measurements only. | Comparable but unnecessary |
 | Sync complexity | Triggers, automatic | Requires embedding pipeline |
 | Persistence | Single file, survives restart | Separate store to manage |
 
@@ -145,4 +151,4 @@ placeholder.
 | Alert generation | **Real** rule evaluation over real events |
 | FTS5 indexing | **Real** full-text index |
 | AI analyst | **Real** tool-calling over DB; default planner is deterministic & offline |
-| Confidence scores | Only from Gemini; heuristic/simulated produce **no** confidences |
+| Confidence fields | Heuristic/simulated produce none; Gemini may return a model-reported, uncalibrated value that requires separate validation |

@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 import time
 from pathlib import Path
+from uuid import uuid4
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "backend"))
@@ -40,17 +41,18 @@ def main() -> int:
     check("health endpoint", r.status_code == 200, str(r.status_code))
 
     print("== 2. Auth ==")
-    r = client.post("/api/auth/register", json={"email": "demo@flytbase.dev", "password": "password123"})
-    if r.status_code == 409:
-        r = client.post("/api/auth/login", json={"email": "demo@flytbase.dev", "password": "password123"})
-    else:
-        check("register", r.status_code == 201, r.text[:120])
-        r = client.post("/api/auth/login", json={"email": "demo@flytbase.dev", "password": "password123"})
+    email = f"smoke-{uuid4().hex}@example.com"
+    password = f"Smoke-{uuid4().hex}-9a"
+    r = client.post("/api/auth/register", json={"email": email, "password": password})
+    check("register unique test account", r.status_code == 201, r.text[:120])
+    if r.status_code != 201:
+        return 1
+    r = client.post("/api/auth/login", json={"email": email, "password": password})
     check("login", r.status_code == 200, r.text[:120])
     token = r.json()["access_token"]
     auth = {"Authorization": f"Bearer {token}"}
     r = client.get("/api/auth/me", headers=auth)
-    check("me endpoint", r.status_code == 200 and r.json()["email"] == "demo@flytbase.dev")
+    check("me endpoint", r.status_code == 200 and r.json()["email"] == email)
     r = client.get("/api/dashboard/summary")
     check("protected route requires auth", r.status_code == 401)
 
@@ -112,7 +114,10 @@ def main() -> int:
 
     r = client.get("/api/alerts", params={"session_id": normal_session}, headers=auth)
     normal_alerts = r.json()
-    check("normal activity produces no alert", len(normal_alerts) == 0, str(len(normal_alerts)))
+    # F-03 fix: normal_activity is anchored to a fixed daytime local time
+    # (10:00 property local), deterministically outside the 22:00-06:00
+    # high-risk window, so it must produce zero alerts of any kind.
+    check("normal activity produces no alerts", len(normal_alerts) == 0, str(normal_alerts))
 
     print("== 6. Video upload & processing ==")
     video_path = PROJECT_ROOT / "data" / "demo_videos" / "yard_surveillance.mp4"
@@ -129,8 +134,11 @@ def main() -> int:
         check("video upload", r.status_code == 201, r.text[:150])
         video_id = r.json()["id"]
         r = client.post(f"/api/videos/{video_id}/process", json={"sample_interval_seconds": 4.0}, headers=auth)
-        check("video processing", r.status_code == 200 and r.json().get("frames_processed", 0) > 0, r.text[:150])
+        # H6: processing is backgrounded -> 202 Accepted. TestClient runs the
+        # background task to completion before returning, so status is ready.
+        check("video processing started", r.status_code == 202, r.text[:150])
         r = client.get(f"/api/videos/{video_id}/status", headers=auth)
+        check("video processing", r.json().get("frames_processed", 0) > 0, r.text[:150])
         check("video completed", r.json()["processing_status"] == "completed", r.text[:150])
 
     print("== 7. Frame indexing & search ==")

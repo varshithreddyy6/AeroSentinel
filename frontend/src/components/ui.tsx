@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 export function Spinner({ className = "" }: { className?: string }) {
   return (
@@ -139,6 +139,41 @@ export function Modal({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // A11Y-01 fix: Escape-key handling, focus management, background scroll lock.
+  useEffect(() => {
+    if (!open) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    // Lock background scroll.
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    // Move focus into the dialog on open.
+    const t = setTimeout(() => {
+      const el = cardRef.current?.querySelector<HTMLElement>(
+        "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
+      );
+      el?.focus();
+    }, 0);
+
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+      clearTimeout(t);
+      // Restore focus to the previously focused element.
+      prevFocus?.focus?.();
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
     <div
@@ -146,7 +181,11 @@ export function Modal({
       onClick={onClose}
     >
       <div
-        className="card w-full max-w-lg p-6 animate-fade-up"
+        ref={cardRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="card w-full max-w-lg max-h-[85vh] overflow-y-auto p-6 animate-fade-up"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">

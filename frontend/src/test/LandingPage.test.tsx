@@ -27,6 +27,6 @@ describe("LandingPage", () => {
     expect(screen.getAllByText(/How it works/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Trust/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/AeroSentinel/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Varshith Reddy/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Local, evidence-focused review/ })).toBeInTheDocument();
   });
 });

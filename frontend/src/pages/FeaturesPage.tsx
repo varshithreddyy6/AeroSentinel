@@ -2,17 +2,15 @@ import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { FEATURES } from "../features";
 import { PageHeader } from "../components/PageHeader";
-import { useAuth } from "../contexts/AuthContext";
 
 export default function FeaturesPage() {
-  const { user } = useAuth();
   const categories = Array.from(new Set(FEATURES.map((f) => f.category)));
 
   return (
     <div>
       <PageHeader
         title="Features"
-        description={`Select a capability to open its workspace. Everything here is backed by the local backend - ${user?.email ?? "your account"}.`}
+        description="Select a capability to open its workspace. Each workspace uses account-scoped records from the local backend."
       />
 
       <div className="space-y-12">

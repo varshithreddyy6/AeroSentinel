@@ -16,6 +16,7 @@ import { api, errorMessage } from "../services/api";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, ErrorBanner, LoadingState, StatusDot } from "../components/ui";
 import type { MonitoringSession, Telemetry } from "../types/api";
+import { formatLocalTimestamp, formatUtcTime } from "../utils/dates";
 
 interface StatusPayload {
   active: boolean;
@@ -31,6 +32,17 @@ export default function MonitoringPage() {
   const [error, setError] = useState<string | null>(null);
   const [sessionName, setSessionName] = useState("Property daily monitoring");
   const [validationNotes, setValidationNotes] = useState<string[]>([]);
+  // UX-12 fix: thresholds come from the backend health endpoint, not hardcoded.
+  const [thresholds, setThresholds] = useState<{ low_battery_pct: number; max_altitude_m: number }>({
+    low_battery_pct: 20,
+    max_altitude_m: 120,
+  });
+
+  useEffect(() => {
+    api.get<{ thresholds: { low_battery_pct: number; max_altitude_m: number } }>("/health")
+      .then((res) => res.data.thresholds && setThresholds(res.data.thresholds))
+      .catch(() => { /* keep defaults if health is unavailable */ });
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -48,10 +60,10 @@ export default function MonitoringPage() {
         if (!(t.heading >= 0 && t.heading <= 360)) notes.push("Invalid heading");
         if (notes.length) {
           setValidationNotes(notes);
-        } else if (t.battery < 20) {
-          setValidationNotes([`Battery below the 20% safety threshold: ${t.battery}%`]);
-        } else if (t.altitude > 120) {
-          setValidationNotes([`Altitude above the 120m limit: ${t.altitude}m`]);
+        } else if (t.battery < thresholds.low_battery_pct) {
+          setValidationNotes([`Battery below the ${thresholds.low_battery_pct}% safety threshold: ${t.battery}%`]);
+        } else if (t.altitude > thresholds.max_altitude_m) {
+          setValidationNotes([`Altitude above the ${thresholds.max_altitude_m}m limit: ${t.altitude}m`]);
         } else {
           setValidationNotes([]);
         }
@@ -60,19 +72,20 @@ export default function MonitoringPage() {
       setError(errorMessage(e, "Failed to load monitoring status"));
       setLoading(false);
     }
-  }, []);
+  }, [thresholds.low_battery_pct, thresholds.max_altitude_m]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  // Poll while a simulation is running.
+  // C3: poll while a session exists (running OR paused), not only while
+  // streaming — otherwise a paused session freezes the UI forever.
   useEffect(() => {
-    if (status?.active) {
+    if (status?.session) {
       const id = setInterval(refresh, 2000);
       return () => clearInterval(id);
     }
-  }, [status?.active, refresh]);
+  }, [status?.session, refresh]);
 
   const act = async (action: "start" | "pause" | "resume" | "stop") => {
     setBusy(true);
@@ -92,7 +105,17 @@ export default function MonitoringPage() {
   };
 
   const t = status?.latest_telemetry ?? null;
-  const active = status?.active ?? false;
+  // C3: drive button states from session.status, not the streaming flag.
+  const sessionStatus = status?.session?.status ?? null;
+  const isRunning = sessionStatus === "running";
+  const isPaused = sessionStatus === "paused";
+  const isStopped = sessionStatus === "stopped";
+  const hasSession = sessionStatus !== null;
+  // Start is enabled when no session exists OR the latest session is
+  // stopped — a user must be able to start a new session after stopping
+  // an old one. Pause/Resume/Stop are gated on the active session state.
+  const canStart = !hasSession || isStopped;
+  const canStop = isRunning || isPaused;
 
   return (
     <div>
@@ -117,16 +140,17 @@ export default function MonitoringPage() {
             onChange={(e) => setSessionName(e.target.value)}
           />
           <div className="mt-5 grid grid-cols-2 gap-2">
-            <button onClick={() => act("start")} disabled={busy || active} className="btn-primary">
+            {/* C3: Start enabled when no session exists or the latest is stopped. */}
+            <button onClick={() => act("start")} disabled={busy || !canStart} className="btn-primary">
               <Play className="h-4 w-4" /> Start
             </button>
-            <button onClick={() => act("pause")} disabled={busy || !active} className="btn-ghost">
+            <button onClick={() => act("pause")} disabled={busy || !isRunning} className="btn-ghost">
               <Pause className="h-4 w-4" /> Pause
             </button>
-            <button onClick={() => act("resume")} disabled={busy || !active} className="btn-ghost">
+            <button onClick={() => act("resume")} disabled={busy || !isPaused} className="btn-ghost">
               <Play className="h-4 w-4" /> Resume
             </button>
-            <button onClick={() => act("stop")} disabled={busy || !active} className="btn-danger">
+            <button onClick={() => act("stop")} disabled={busy || !canStop} className="btn-danger">
               <Square className="h-4 w-4" /> Stop
             </button>
           </div>
@@ -138,7 +162,7 @@ export default function MonitoringPage() {
               <Row label="Drone ID" value={status?.session?.drone_id ?? "—"} mono />
               <Row
                 label="Started"
-                value={status?.session?.start_time ? new Date(status.session.start_time).toLocaleString() : "—"}
+                value={status?.session?.start_time ? formatLocalTimestamp(status.session.start_time) : "—"}
               />
               <Row
                 label="Status"
@@ -175,12 +199,14 @@ export default function MonitoringPage() {
                   <CircleCheck className="h-3.5 w-3.5" /> Telemetry validated
                 </Badge>
                 <Badge tone="neutral">Flight: {t.flight_status}</Badge>
-                <Badge tone="info">{new Date(t.timestamp).toLocaleTimeString()} UTC</Badge>
+                <Badge tone="info">
+                  {formatUtcTime(t.timestamp)}
+                </Badge>
               </div>
             </>
           ) : (
             <div className="mt-6">
-              <LoadingState label={active ? "Waiting for telemetry…" : "No telemetry yet — start a session"} />
+              <LoadingState label={isRunning ? "Waiting for telemetry…" : "No telemetry yet — start a session"} />
             </div>
           )}
 

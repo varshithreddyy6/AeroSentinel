@@ -1,0 +1,49 @@
+======================================================================
+AeroSentinel Vision Provider Evaluation
+Run date: 2026-12-22
+Provider: heuristic
+Model/Provider class: HeuristicVisionAnalyzer
+Python: 3.13.18
+OpenCV: 4.11.0
+numpy: 2.3.5
+======================================================================
+
+NOTE: This evaluates the heuristic OpenCV provider (real image
+inference, NOT a semantic VLM). Confidence scores are not
+invented — the heuristic provider reports None when unavailable.
+
+Case                   GT           Detected              TP  FP  FN  Latency(ms)
+------------------------------------------------------------------------------------------
+empty_scene            (none)       (none)                 0   0   0       19.3ms
+person_present         person       person                 1   0   0       14.9ms
+vehicle_blue           vehicle      vehicle                1   0   0       12.0ms
+vehicle_red            vehicle      vehicle                1   0   0       11.1ms
+person_and_vehicle     person,vehicle person,vehicle         2   0   0       11.4ms
+empty_scene_2          (none)       (none)                 0   0   0       12.2ms
+------------------------------------------------------------------------------------------
+
+AGGREGATE RESULTS (category-level, exact category match)
+  True positives:  5
+  False positives: 0
+  False negatives: 0
+  Precision:       1.000
+  Recall:          1.000
+  F1 score:        1.000
+  Mean latency:    13.5 ms/frame
+  Max latency:     19.3 ms/frame
+  Min latency:     11.1 ms/frame
+
+PER-CLASS BREAKDOWN
+  person       TP=2 FP=0 FN=0  P=1.00 R=1.00
+  vehicle      TP=3 FP=0 FN=0  P=1.00 R=1.00
+
+LIMITATIONS
+  - The heuristic provider uses colour-blob and skin-tone detection,
+    not a learned object detector. It cannot identify object types
+    beyond coarse categories (vehicle/person) or attribute details.
+  - Test set is small and synthetic (6 cases). Results reflect
+    this fixture, not real-world accuracy. Do not generalize.
+  - No semantic VLM was tested unless a Gemini API key was
+    configured. Heuristic output is NOT a VLM result.
+  - Confidence scores are None for the heuristic provider; no
+    confidence is fabricated.

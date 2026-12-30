@@ -20,6 +20,10 @@ DB_DIR = DATA_DIR / "database"
 for _d in (DATA_DIR, VIDEO_DIR, FRAME_DIR, DEMO_SCENARIO_DIR, DB_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
+# M12: single source of truth for the simulation disclaimer (used by the
+# health endpoint, monitoring status and the frontend).
+SIMULATION_LABEL = "SIMULATED TELEMETRY — not physical drone data"
+
 
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.getenv(name)
@@ -48,6 +52,24 @@ class Settings:
     secret_key: str = os.getenv("SECRET_KEY", "dev-only-local-secret-change-me")
     token_max_age_seconds: int = int(os.getenv("TOKEN_MAX_AGE_SECONDS", 60 * 60 * 24 * 7))
     pbkdf2_iterations: int = int(os.getenv("PBKDF2_ITERATIONS", 260_000))
+    # Production mode: when ENVIRONMENT=production (or RENDER=true), the
+    # default SECRET_KEY is rejected at startup so tokens can't be forged.
+    environment: str = os.getenv("ENVIRONMENT", "development")
+    _DEFAULT_SECRET = "dev-only-local-secret-change-me"
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() in {"production", "prod"} or _env_bool(
+            "RENDER", False
+        )
+
+    @property
+    def secret_key_is_safe(self) -> bool:
+        """True when the secret is set and not the insecure local default."""
+        return (
+            not self.is_production
+            or (bool(self.secret_key) and self.secret_key != self._DEFAULT_SECRET)
+        )
 
     # --- Vision provider -----------------------------------------------
     # "heuristic"  -> local OpenCV analysis (default, offline, real inference)
@@ -77,14 +99,23 @@ class Settings:
         os.getenv("SIMULATION_INTERVAL_SECONDS", 1.0)
     )
 
+    @property
+    def simulation_label(self) -> str:
+        return SIMULATION_LABEL
+
     # --- Security rules (configurable) ----------------------------------
     loitering_threshold_seconds: int = int(os.getenv("LOITERING_THRESHOLD_SECONDS", 120))
     repeated_vehicle_window_minutes: int = int(os.getenv("REPEATED_VEHICLE_WINDOW_MINUTES", 30))
     restricted_zones: str = os.getenv(
         "RESTRICTED_ZONES", "garage,warehouse,server_room"
     )
-    # High-risk activity window: 22:00 - 06:00 (configurable as HH:MM-HH:MM)
+    # High-risk activity window: 22:00 - 06:00 (configurable as HH:MM-HH:MM).
+    # This window is expressed in the *property's local time*, so the rule is
+    # evaluated against the local clock, not UTC (F-03 fix).
     high_risk_window: str = os.getenv("HIGH_RISK_WINDOW", "22:00-06:00")
+    # IANA timezone of the monitored property. The high-risk window and any
+    # time-of-day rule are evaluated in this zone. Defaults to Hyderabad.
+    property_timezone: str = os.getenv("PROPERTY_TIMEZONE", "Asia/Kolkata")
     max_drone_altitude_m: float = float(os.getenv("MAX_DRONE_ALTITUDE_M", 120.0))
     low_battery_threshold_pct: float = float(os.getenv("LOW_BATTERY_THRESHOLD_PCT", 20.0))
 

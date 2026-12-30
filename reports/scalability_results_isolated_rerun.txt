@@ -1,0 +1,19 @@
+IMPORTANT: SUPERSEDED — the 1k/5k/10k search and dashboard rows below were mislabeled; all four read measurements queried the final 25k-frame database. The insert rows are valid for their scales, and the 25k read rows are valid. See reports/scalability_results.txt for the corrected, row-count-verified run.
+
+DRONE SECURITY ANALYST - SCALABILITY EXPERIMENT RESULTS
+==============================================================================
+Database: SQLite (WAL) + FTS5. Local single-machine measurements; not a production capacity claim.
+Platform: Linux-6.1.189+-x86_64-with-glibc2.41 | Python 3.13.18 | SQLite 3.46.1
+
+insert 1000 frames: 0.595s (1680.5 fps)
+insert 5000 frames: 6.941s (720.4 fps)
+insert 10000 frames: 39.064s (256.0 fps)
+insert 25000 frames: 239.027s (104.6 fps)
+search 1000 frames: p50 8.847ms p95 16.744ms max 18.185ms
+search 5000 frames: p50 8.385ms p95 15.755ms max 16.093ms
+search 10000 frames: p50 8.027ms p95 15.305ms max 16.695ms
+search 25000 frames: p50 7.927ms p95 15.828ms max 15.941ms
+dashboard 1000 frames: p50 0.296ms max 0.974ms
+dashboard 5000 frames: p50 0.282ms max 0.357ms
+dashboard 10000 frames: p50 0.307ms max 0.347ms
+dashboard 25000 frames: p50 0.312ms max 0.346ms

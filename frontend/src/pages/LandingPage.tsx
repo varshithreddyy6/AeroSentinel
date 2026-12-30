@@ -1,13 +1,15 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
+  Menu,
+  X,
   Radar,
   Video,
   Brain,
   Bell,
   Layers,
   ShieldCheck,
-  Mail,
   CheckCircle2,
 } from "lucide-react";
 import { BrandName, Logo } from "../layouts/AppHeader";
@@ -16,7 +18,7 @@ const NAV = [
   { label: "Overview", href: "#overview" },
   { label: "Capabilities", href: "#capabilities" },
   { label: "How it works", href: "#how-it-works" },
-  { label: "Developer", href: "#developer" },
+  { label: "About", href: "#about" },
 ];
 
 const CAPABILITIES = [
@@ -59,14 +61,16 @@ const TRUST_POINTS = [
   "Evidence-backed AI analyst, never guesswork",
   "Rule-based alerts from actual event processing",
   "Simulated telemetry, clearly labelled",
+  "Heuristic vision analysis by default - no cloud model required",
 ];
 
 export default function LandingPage() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   return (
     <div className="min-h-screen bg-white">
       {/* Navigation */}
       <header className="sticky top-0 z-40 border-b border-line/70 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-page items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 w-full max-w-page flex-wrap items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
           <Link to="/" className="flex items-center gap-2.5">
             <Logo />
             <BrandName />
@@ -82,15 +86,45 @@ export default function LandingPage() {
               </a>
             ))}
           </nav>
-          <div className="flex items-center gap-2">
-            <Link to="/signin" className="btn-ghost">
-              Sign in
-            </Link>
-            <Link to="/signin" className="btn-primary">
-              Get started
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+          {/* UX-05 fix: mobile section menu with keyboard-accessible toggle */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((v) => !v)}
+              className="btn-ghost md:hidden"
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-nav"
+              aria-label="Toggle navigation menu"
+            >
+              {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link to="/signin" className="btn-ghost">
+                Sign in
+              </Link>
+              <Link to="/signin" className="btn-primary">
+                Get started
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
+          {mobileNavOpen && (
+            <nav
+              id="mobile-nav"
+              className="absolute left-0 right-0 top-full z-50 border-b border-line bg-white px-4 py-3 md:hidden"
+            >
+              {NAV.map((item) => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileNavOpen(false)}
+                  className="block py-2 text-sm font-medium text-ink-600 hover:text-brand-700"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
+          )}
         </div>
       </header>
 
@@ -236,41 +270,36 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Developer section — dedicated, clean, professional */}
-      <section id="developer" className="mx-auto max-w-page px-4 pb-24 sm:px-6 lg:px-8">
+      {/* About the prototype */}
+      <section id="about" className="mx-auto max-w-page px-4 pb-24 sm:px-6 lg:px-8">
         <div className="card flex flex-col items-center gap-6 p-10 text-center sm:p-12">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-navy-900 text-brand-300">
             <ShieldCheck className="h-7 w-7" />
           </span>
           <div>
-            <p className="label-eyebrow">Developed by</p>
+            <p className="label-eyebrow">About this prototype</p>
             <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-ink-900">
-              VARSHITH REDDY
+              Local, evidence-focused review
             </h2>
           </div>
-          <a
-            href="mailto:varshithreddyy6@gmail.com"
-            className="font-display text-lg font-semibold text-brand-600 transition-colors hover:text-brand-800"
-          >
-            varshithreddyy6@gmail.com
-          </a>
           <p className="max-w-md text-sm leading-relaxed text-ink-500">
-            Engineer behind AeroSentinel — a full-stack, locally-deployable drone security analyst
-            with real video processing, frame indexing and evidence-backed AI analysis.
+            AeroSentinel demonstrates a locally-run workflow for simulated telemetry, prerecorded
+            video, indexed observations, rule-based alerts and human review. It is not connected to
+            a physical drone or live camera.
           </p>
         </div>
       </section>
 
       {/* Footer */}
       <footer className="border-t border-line bg-canvas">
-        <div className="mx-auto grid max-w-page gap-10 px-4 py-14 sm:px-6 md:grid-cols-4 lg:px-8">
+        <div className="mx-auto grid max-w-page gap-10 px-4 py-14 sm:px-6 md:grid-cols-3 lg:px-8">
           <div>
             <div className="flex items-center gap-2.5">
               <Logo />
               <BrandName />
             </div>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink-500">
-              AI-powered drone security monitoring for property owners and security teams.
+              A locally-run prototype for evidence review with clearly labelled simulated data.
             </p>
           </div>
           <FooterCol
@@ -279,46 +308,32 @@ export default function LandingPage() {
               { label: "Overview", href: "#overview" },
               { label: "Capabilities", href: "#capabilities" },
               { label: "How it works", href: "#how-it-works" },
-              { label: "Developer", href: "#developer" },
-            ]}
-          />
-          <FooterCol
-            title="Resources"
-            links={[
-              { label: "Documentation", href: "#" },
-              { label: "Architecture", href: "#" },
-              { label: "Testing guide", href: "#" },
-              { label: "API reference", href: "#" },
+              { label: "About", href: "#about" },
+              { label: "Get Started", href: "/signin" },
             ]}
           />
           <div>
-            <p className="text-sm font-semibold text-ink-900">Contact</p>
+            <p className="text-sm font-semibold text-ink-900">Local demonstration</p>
             <ul className="mt-3 space-y-2 text-sm text-ink-500">
-              <li className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-ink-400" /> assignments@flytbase.com
+              <li className="flex items-start gap-2">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
+                <span>No physical drone or live camera is connected.</span>
               </li>
-              <li className="flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-ink-400" /> Local source repository
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
+                <span>Telemetry and scenarios are simulated.</span>
               </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 text-ink-400" /> Local deployment · Simulated telemetry
+              <li className="flex items-start gap-2">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-ink-400" />
+                <span>Default vision analysis uses local heuristics.</span>
               </li>
             </ul>
           </div>
         </div>
         <div className="border-t border-line">
-          <div className="mx-auto flex max-w-page flex-col items-center justify-between gap-3 px-4 py-6 sm:flex-row sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-page px-4 py-6 text-center sm:px-6 lg:px-8">
             <p className="text-xs text-ink-400">
               © 2026 AeroSentinel — Drone Security Analyst. Built as a local demonstration.
-            </p>
-            <p className="text-xs text-ink-500">
-              Developed by{" "}
-              <a
-                href="mailto:varshithreddyy6@gmail.com"
-                className="font-semibold text-brand-700 transition-colors hover:text-brand-900"
-              >
-                Varshith Reddy
-              </a>
             </p>
           </div>
         </div>

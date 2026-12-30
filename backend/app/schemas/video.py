@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProcessRequest(BaseModel):
-    sample_interval_seconds: float = Field(default=2.0, gt=0, le=60)
+    # H6: clamp interval to [0.5, 60]; outside this range -> 422.
+    sample_interval_seconds: float = Field(default=2.0, ge=0.5, le=60)
 
 
 class VideoOut(BaseModel):
@@ -31,8 +32,20 @@ class ProcessStatusOut(BaseModel):
     error_message: str | None = None
 
 
+class InjectFrameRequest(BaseModel):
+    """Payload for a user-described test frame."""
+
+    description: str | None = Field(default=None, max_length=2000)
+    session_id: str | None = None
+    location: str | None = Field(default=None, max_length=120)
+    timestamp: datetime | None = None
+    video_id: str | None = None
+
+
 class SimulateRequest(BaseModel):
-    scenario: str = Field(pattern="^(normal_activity|repeated_vehicle|midnight_loitering|restricted_zone|drone_safety)$")
+    # m1: plain string so an unknown scenario reaches the handler and returns
+    # 404 ("Unknown scenario") instead of a schema 422.
+    scenario: str
     session_id: str | None = None
 
 

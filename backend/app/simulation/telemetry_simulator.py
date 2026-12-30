@@ -9,6 +9,10 @@ The simulator moves a virtual drone across defined property zones
 longitude offsets, altitude, speed, heading and a slowly draining battery.
 A ``trigger_safety_event`` helper lets demo scenarios force a low-battery or
 high-altitude condition for alert demonstrations.
+
+C1 fix: the simulator is now a *manager* of per-session simulators. Each
+session gets its own thread and state, so multiple users can run independent
+monitoring sessions and cannot see or control each other's data.
 """
 from __future__ import annotations
 
@@ -17,8 +21,11 @@ import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+import logging
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 # Property reference point (arbitrary local demonstration coordinates).
 PROPERTY_LAT = 17.4062
@@ -41,30 +48,45 @@ def zone_coords(zone: str) -> tuple[float, float, float]:
     return PROPERTY_LAT + lato, PROPERTY_LON + lono, alt
 
 
-class TelemetrySimulator:
+class _SessionSim:
     """Background simulator that emits telemetry for one session."""
 
-    def __init__(self) -> None:
+    def __init__(self, session_id: str) -> None:
+        self.session_id = session_id
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._paused = threading.Event()
-        self._session_id: str | None = None
         self._zone_index = 0
         self._battery = 92.0
         self._t_offset_seconds = 0.0
         self._safety_overrides: dict[str, float] = {}
+        self._clock_origin: datetime | None = None
 
-    # ------------------------------------------------------------- control
-    def start(self, session_id: str) -> None:
+    def start(self) -> None:
         with self._lock:
-            if self._session_id and self._thread and self._thread.is_alive():
-                raise RuntimeError("A simulation is already running")
-            self._session_id = session_id
+            if self._thread and self._thread.is_alive():
+                raise RuntimeError("A simulation is already running for this session")
             self._zone_index = 0
             self._battery = 92.0
             self._t_offset_seconds = 0.0
             self._safety_overrides = {}
+            from app.database.db import SessionLocal
+            from app.database.models import MonitoringSession
+
+            db = SessionLocal()
+            try:
+                session = db.get(MonitoringSession, self.session_id)
+                origin = session.start_time if session is not None else None
+            finally:
+                db.close()
+            if origin is None:
+                origin = datetime.now(timezone.utc)
+            elif origin.tzinfo is None:
+                origin = origin.replace(tzinfo=timezone.utc)
+            else:
+                origin = origin.astimezone(timezone.utc)
+            self._clock_origin = origin
             self._stop.clear()
             self._paused.clear()
             self._thread = threading.Thread(target=self._run, daemon=True)
@@ -92,12 +114,7 @@ class TelemetrySimulator:
         """True when telemetry is actually streaming (running and not paused)."""
         return self.is_running() and not self._paused.is_set()
 
-    @property
-    def session_id(self) -> str | None:
-        return self._session_id
-
     def trigger_safety_event(self, kind: str) -> None:
-        """Force a drone-safety condition for demo scenarios."""
         with self._lock:
             if kind == "low_battery":
                 self._battery = min(self._battery, settings.low_battery_threshold_pct - 2.0)
@@ -105,21 +122,24 @@ class TelemetrySimulator:
             elif kind == "high_altitude":
                 self._safety_overrides["altitude"] = settings.max_drone_altitude_m + 15.0
 
-    # ------------------------------------------------------------- internals
     def _run(self) -> None:
-        assert self._session_id is not None
-        # Inject a synthetic but deterministic telemetry stream.
         while not self._stop.is_set():
             if self._paused.is_set():
                 time.sleep(0.5)
                 continue
             record = self._make_record()
             from app.database.db import SessionLocal
-            from app.models.telemetry_helpers import record_telemetry
+            from app.services.telemetry_processor import ingest_telemetry
 
             db = SessionLocal()
             try:
-                record_telemetry(db, record)
+                # FUNC-02 fix: route through the validated ingestion pipeline
+                # (which persists telemetry AND runs safety evaluation + alert
+                # creation) instead of record_telemetry() alone, so the normal
+                # monitoring stream produces low-battery/high-altitude alerts.
+                ingest_telemetry(db, record)
+            except Exception as exc:
+                logger.warning("Telemetry ingestion failed for session %s: %s", self.session_id, exc)
             finally:
                 db.close()
             self._t_offset_seconds += settings.simulation_interval_seconds
@@ -130,16 +150,16 @@ class TelemetrySimulator:
     def _make_record(self) -> dict:
         zone = ZONE_ORDER[self._zone_index]
         lat, lon, alt = zone_coords(zone)
-        # Gentle circular wandering to look realistic.
         phase = self._t_offset_seconds * 0.05
         lat += 0.00006 * math.sin(phase)
         lon += 0.00006 * math.cos(phase)
         altitude = alt + (self._safety_overrides.get("altitude", alt) - alt) if "altitude" in self._safety_overrides else alt + 2.0 * math.sin(phase)
         battery = self._safety_overrides.get("battery", self._battery)
-        timestamp = datetime.now(timezone.utc) - timedelta(seconds=self._t_offset_seconds)
+        origin = self._clock_origin or datetime.now(timezone.utc)
+        timestamp = origin + timedelta(seconds=self._t_offset_seconds)
         return {
             "id": uuid.uuid4().hex,
-            "session_id": self._session_id,
+            "session_id": self.session_id,
             "timestamp": timestamp,
             "latitude": round(lat, 6),
             "longitude": round(lon, 6),
@@ -151,6 +171,74 @@ class TelemetrySimulator:
             "flight_status": "flying",
             "is_simulated": True,
         }
+
+
+class TelemetrySimulator:
+    """Manager of per-session simulators (C1 fix: no global shared state)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._sims: dict[str, _SessionSim] = {}
+
+    def start(self, session_id: str) -> None:
+        with self._lock:
+            sim = self._sims.get(session_id)
+            if sim is None:
+                sim = _SessionSim(session_id)
+                self._sims[session_id] = sim
+            sim.start()
+
+    def pause(self, session_id: str) -> None:
+        with self._lock:
+            sim = self._sims.get(session_id)
+            if sim:
+                sim.pause()
+
+    def resume(self, session_id: str) -> None:
+        with self._lock:
+            sim = self._sims.get(session_id)
+            if sim:
+                sim.resume()
+
+    def stop(self, session_id: str) -> None:
+        with self._lock:
+            sim = self._sims.get(session_id)
+            if sim:
+                sim.stop()
+                # Keep the sim object so status can still report; clean up lazily.
+
+    def is_active(self, session_id: str | None = None) -> bool:
+        with self._lock:
+            if session_id is not None:
+                sim = self._sims.get(session_id)
+                return bool(sim and sim.is_active())
+            return any(s.is_active() for s in self._sims.values())
+
+    def is_running(self, session_id: str | None = None) -> bool:
+        with self._lock:
+            if session_id is not None:
+                sim = self._sims.get(session_id)
+                return bool(sim and sim.is_running())
+            return any(s.is_running() for s in self._sims.values())
+
+    def get_sim(self, session_id: str) -> _SessionSim | None:
+        with self._lock:
+            return self._sims.get(session_id)
+
+    def trigger_safety_event(self, session_id: str, kind: str) -> None:
+        with self._lock:
+            sim = self._sims.get(session_id)
+            if sim:
+                sim.trigger_safety_event(kind)
+
+    @property
+    def session_id(self) -> str | None:
+        """Backwards-compat: returns the most recently active session, if any."""
+        with self._lock:
+            for sim in self._sims.values():
+                if sim.is_running():
+                    return sim.session_id
+            return None
 
 
 simulator = TelemetrySimulator()

@@ -5,6 +5,7 @@ import { useAsync } from "../hooks/useAsync";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, EmptyState, LoadingState, severityTone } from "../components/ui";
 import type { DashboardSummary } from "../types/api";
+import { formatLocalTime } from "../utils/dates";
 
 const PIE_COLORS = ["#1D4ED8", "#2B62E0", "#5285F5", "#85ADFF", "#B6CFFF", "#16A34A", "#D97706"];
 
@@ -98,7 +99,7 @@ export default function AnalyticsPage() {
                       <span className="text-sm text-ink-700">{a.message.slice(0, 90)}</span>
                       <span className="flex items-center gap-2">
                         <Badge tone={severityTone(a.severity)}>{a.severity}</Badge>
-                        <span className="text-xs text-ink-400">{new Date(a.created_at).toLocaleTimeString()}</span>
+                        <span className="text-xs text-ink-400">{formatLocalTime(a.created_at)}</span>
                       </span>
                     </li>
                   ))}
