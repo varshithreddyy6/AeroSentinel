@@ -12,6 +12,12 @@ interface Message {
   backend?: string;
 }
 
+/** Never render internal user identifiers in chat tool-call transcripts. */
+function sanitizeToolArguments(args: Record<string, unknown>): Record<string, unknown> {
+  const { user_id: _userId, ...safe } = args ?? {};
+  return safe;
+}
+
 const SUGGESTED = [
   "What objects were detected?",
   "How many vehicle observations were recorded?",
@@ -31,14 +37,16 @@ export default function AnalystPage() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scopeNotice, setScopeNotice] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // UX-02 fix: surface initial-load failures instead of silently leaving
     // empty state (which users would misread as "no data").
+    // Default to "All sessions" so the first question never queries an
+    // arbitrarily selected (often telemetry-only, empty) session.
     api.get<MonitoringSession[]>("/monitoring/sessions").then((r) => {
       setSessions(r.data);
-      if (r.data.length) setSessionId(r.data[0].id);
     }).catch((e) => {
       setError(errorMessage(e, "Failed to load monitoring sessions"));
     });
@@ -54,6 +62,7 @@ export default function AnalystPage() {
   const loadConversation = async (id: string) => {
     setConversationId(id);
     setError(null);
+    setScopeNotice(null);
     try {
       const res = await api.get(`/analyst/conversations/${id}`);
       setMessages(
@@ -111,6 +120,12 @@ export default function AnalystPage() {
       />
 
       {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => setError(null)} /></div>}
+      {scopeNotice && (
+        <div className="mb-4 rounded-lg border border-brand-200 bg-brand-50 px-4 py-2.5 text-xs text-brand-800 flex items-center justify-between gap-3">
+          <span>{scopeNotice}</span>
+          <button className="font-semibold hover:underline" onClick={() => setScopeNotice(null)}>Dismiss</button>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-4">
         {/* Conversations */}
@@ -123,6 +138,7 @@ export default function AnalystPage() {
                 onClick={() => {
                   setConversationId(null);
                   setMessages([]);
+                  setScopeNotice(null);
                 }}
                 title="New conversation"
               >
@@ -158,14 +174,29 @@ export default function AnalystPage() {
               <label className="text-xs font-semibold uppercase tracking-wide text-ink-400">
                 Monitoring session
               </label>
-              <select className="input w-auto py-1.5 text-xs" value={sessionId} onChange={(e) => setSessionId(e.target.value)}>
-                {sessions.length === 0 && <option value="">No sessions</option>}
+              <select
+                className="input w-auto py-1.5 text-xs"
+                value={sessionId}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSessionId(next);
+                  if (messages.length > 0) {
+                    setScopeNotice(
+                      `Scope changed to ${next ? sessions.find((s) => s.id === next)?.name ?? "selected session" : "All sessions"}. Previous answers remain from the earlier scope.`
+                    );
+                  }
+                }}
+              >
+                <option value="">All sessions</option>
                 {sessions.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
                   </option>
                 ))}
               </select>
+              <span className="text-[11px] text-ink-400">
+                Scope: {sessionId ? sessions.find((s) => s.id === sessionId)?.name ?? "Session" : "All sessions"}
+              </span>
               {messages.length > 0 && (
                 <Badge tone="info">
                   <Sparkles className="h-3.5 w-3.5" /> evidence-backed
@@ -221,7 +252,7 @@ export default function AnalystPage() {
                         <ul className="mt-1 space-y-1">
                           {m.tool_calls.map((tc, j) => (
                             <li key={j} className="font-mono text-[11px] text-ink-500">
-                              {tc.tool}({JSON.stringify(tc.arguments)})
+                              {tc.tool}({JSON.stringify(sanitizeToolArguments(tc.arguments))})
                             </li>
                           ))}
                         </ul>

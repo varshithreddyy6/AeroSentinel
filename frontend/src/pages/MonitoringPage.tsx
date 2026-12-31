@@ -67,6 +67,9 @@ export default function MonitoringPage() {
         } else {
           setValidationNotes([]);
         }
+      } else {
+        // Clear notes when telemetry is absent (e.g. new session or reset).
+        setValidationNotes([]);
       }
     } catch (e) {
       setError(errorMessage(e, "Failed to load monitoring status"));
@@ -109,13 +112,15 @@ export default function MonitoringPage() {
   const sessionStatus = status?.session?.status ?? null;
   const isRunning = sessionStatus === "running";
   const isPaused = sessionStatus === "paused";
-  const isStopped = sessionStatus === "stopped";
+  // DATA-03: treat both stopped and legacy interrupted sessions as terminal
+  // so controls never deadlock after a backend restart.
+  const isTerminal = sessionStatus === "stopped" || sessionStatus === "interrupted";
   const hasSession = sessionStatus !== null;
   // Start is enabled when no session exists OR the latest session is
-  // stopped — a user must be able to start a new session after stopping
+  // terminal — a user must be able to start a new session after stopping
   // an old one. Pause/Resume/Stop are gated on the active session state.
-  const canStart = !hasSession || isStopped;
-  const canStop = isRunning || isPaused;
+  const canStart = !hasSession || isTerminal;
+  const canStop = isRunning || isPaused || sessionStatus === "interrupted";
 
   return (
     <div>
@@ -172,7 +177,7 @@ export default function MonitoringPage() {
           )}
           <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
             <TriangleAlert className="mr-1.5 inline h-3.5 w-3.5" />
-            {status?.simulation_label ?? "SIMULATED TELEMETRY"} — this is not physical drone data.
+            {status?.simulation_label ?? "SIMULATED TELEMETRY"}
           </div>
         </div>
 
@@ -182,7 +187,12 @@ export default function MonitoringPage() {
           {t ? (
             <>
               <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3">
-                <Metric icon={Battery} label="Battery" value={`${t.battery}%`} tone={t.battery < 20 ? "danger" : "ok"} />
+                <Metric
+                  icon={Battery}
+                  label="Battery"
+                  value={`${t.battery}%`}
+                  tone={t.battery < thresholds.low_battery_pct ? "danger" : "ok"}
+                />
                 <Metric icon={Mountain} label="Altitude" value={`${t.altitude} m`} />
                 <Metric icon={Gauge} label="Speed" value={`${t.speed} m/s`} />
                 <Metric icon={Compass} label="Heading" value={`${t.heading}°`} />

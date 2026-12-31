@@ -7,19 +7,36 @@ import { Badge, EmptyState, ErrorBanner, LoadingState, StatusDot } from "../comp
 import type { Frame, MonitoringSession, Video } from "../types/api";
 import { formatLocalTime } from "../utils/dates";
 
+interface FrameScope {
+  scope: "video" | "session";
+  id: string;
+}
+
 export default function VideoAnalysisPage() {
   const [sessions, setSessions] = useState<MonitoringSession[]>([]);
   const [sessionId, setSessionId] = useState("");
   const [videos, setVideos] = useState<Video[]>([]);
   const [selectedVideo, setSelectedVideo] = useState<Video | null>(null);
   const [frames, setFrames] = useState<Frame[]>([]);
+  const [frameScope, setFrameScope] = useState<FrameScope | null>(null);
   const [hasMoreFrames, setHasMoreFrames] = useState(false);
+  const [intervalError, setIntervalError] = useState<string | null>(null);
   const [loadingMoreFrames, setLoadingMoreFrames] = useState(false);
   const [interval, setIntervalSec] = useState("2");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const validateInterval = (): number | null => {
+    const n = Number(interval);
+    if (!Number.isFinite(n) || n < 0.5 || n > 60) {
+      setIntervalError("Sampling interval must be between 0.5 and 60 seconds.");
+      return null;
+    }
+    setIntervalError(null);
+    return n;
+  };
   const imageRef = useRef<HTMLInputElement>(null);
 
   const loadSessions = useCallback(async () => {
@@ -54,6 +71,8 @@ export default function VideoAnalysisPage() {
   useEffect(() => {
     setSelectedVideo(null);
     setFrames([]);
+    setFrameScope(null);
+    setHasMoreFrames(false);
   }, [sessionId]);
 
   const uploadVideo = async (file: File) => {
@@ -84,12 +103,14 @@ export default function VideoAnalysisPage() {
   };
 
   const processVideo = async (videoId: string) => {
+    const sampleInterval = validateInterval();
+    if (sampleInterval === null) return;
     setError(null);
     setBusy(true);
     try {
       // H6: processing is now backgrounded (202 Accepted). Poll status.
       const res = await api.post(`/videos/${videoId}/process`, {
-        sample_interval_seconds: Number(interval),
+        sample_interval_seconds: sampleInterval,
       });
       if (res.status === 202) {
         const pollStatus = async () => {
@@ -117,7 +138,7 @@ export default function VideoAnalysisPage() {
           `Processing complete: ${res.data.frames_processed} frames extracted and indexed with the ${res.data.vision_provider} vision provider.`
         );
       }
-      await loadFrames(videoId, false, "video");
+      await loadFrames({ scope: "video", id: videoId }, false);
       await loadVideos();
     } catch (e) {
       setError(errorMessage(e, "Video processing failed"));
@@ -126,22 +147,23 @@ export default function VideoAnalysisPage() {
     }
   };
 
-  const loadFrames = async (videoIdOrSessionId: string, append = false, scope: "video" | "session" = "session") => {
+  const loadFrames = async (target: FrameScope, append = false) => {
     if (append) setLoadingMoreFrames(true);
     try {
       const offset = append ? frames.length : 0;
-      // Video uploads create video-scoped frames; image uploads create
-      // session-scoped frames (no video). The scope parameter explicitly
-      // distinguishes them (both IDs are 32-char hex strings).
+      // Never mix video_id and session_id in the same request: the backend
+      // ANDs them, so a stale selectedVideo would hide image-upload frames.
       const res = await api.get<Frame[]>("/frames", {
         params: {
-          video_id: scope === "video" ? videoIdOrSessionId : selectedVideo?.id || undefined,
-          session_id: scope === "session" ? videoIdOrSessionId : undefined,
+          ...(target.scope === "video"
+            ? { video_id: target.id }
+            : { session_id: target.id }),
           limit: 60,
           offset,
         },
       });
       setFrames((prev) => (append ? [...prev, ...res.data] : res.data));
+      setFrameScope(target);
       setHasMoreFrames(res.data.length === 60);
     } catch (e) {
       setError(errorMessage(e, "Failed to load frames"));
@@ -168,10 +190,10 @@ export default function VideoAnalysisPage() {
       setNotice(
         `Image analyzed (provider: ${res.data.provider}, simulated: ${res.data.simulated}). Frame stored and indexed.`
       );
-      // F-08: surface the analyzed frame immediately by refreshing the frames
-      // list for the active session, so the result is visible without a manual
-      // reload.
-      await loadFrames(sessionId, false, "session");
+      // F-08: clear the selected video and show session-scoped frames so the
+      // newly analyzed image is visible even when a video was selected before.
+      setSelectedVideo(null);
+      await loadFrames({ scope: "session", id: sessionId }, false);
       await loadVideos();
     } catch (e) {
       setError(errorMessage(e, "Image analysis failed"));
@@ -184,7 +206,7 @@ export default function VideoAnalysisPage() {
     <div>
       <PageHeader
         title="Video Analysis"
-        description="Process the bundled demo clip and inspect indexed frames. Demo footage is not live surveillance; the default provider is a local OpenCV heuristic, not a VLM. Labels are coarse visual cues with no confidence score or real-world certainty."
+        description="Upload a video or analyze a single image, then inspect indexed frames. Demo footage is not live surveillance; the default provider is a local OpenCV heuristic, not a VLM. Labels are coarse visual cues with no confidence score or real-world certainty."
       />
 
       {error && <div className="mb-4"><ErrorBanner message={error} onDismiss={() => setError(null)} /></div>}
@@ -220,14 +242,22 @@ export default function VideoAnalysisPage() {
             <input
               className="input mt-1.5"
               type="number"
-              min="1"
+              min="0.5"
               max="60"
+              step="0.5"
               value={interval}
-              onChange={(e) => setIntervalSec(e.target.value)}
+              onChange={(e) => {
+                setIntervalSec(e.target.value);
+                setIntervalError(null);
+              }}
             />
-            <p className="mt-1 text-[11px] text-ink-400">
-              Default strategy: one frame per interval. Preserves original video timestamps.
-            </p>
+            {intervalError ? (
+              <p className="mt-1 text-[11px] font-medium text-danger">{intervalError}</p>
+            ) : (
+              <p className="mt-1 text-[11px] text-ink-400">
+                Between 0.5 and 60 seconds. One frame per interval; preserves original video timestamps.
+              </p>
+            )}
 
             <input
               ref={fileRef}
@@ -287,7 +317,7 @@ export default function VideoAnalysisPage() {
                       className="flex w-full items-start gap-3 text-left"
                       onClick={() => {
                         setSelectedVideo(v);
-                        loadFrames(v.id, false, "video");
+                        loadFrames({ scope: "video", id: v.id }, false);
                       }}
                     >
                       <FileVideo className="mt-0.5 h-4 w-4 text-brand-600" />
@@ -368,7 +398,7 @@ export default function VideoAnalysisPage() {
               <div className="mt-4">
                 <button
                   className="btn-ghost w-full"
-                  onClick={() => loadFrames(sessionId, true, "session")}
+                  onClick={() => frameScope && loadFrames(frameScope, true)}
                   disabled={loadingMoreFrames}
                 >
                   {loadingMoreFrames ? "Loading…" : "Load more frames"}

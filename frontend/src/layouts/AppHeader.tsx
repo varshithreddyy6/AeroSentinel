@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LogOut, Radar, Menu, X, Trash2 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { api } from "../services/api";
+import {
+  api,
+  errorMessage,
+  BACKEND_WARMING_EVENT,
+  BACKEND_READY_EVENT,
+} from "../services/api";
+import { ErrorBanner, Modal } from "../components/ui";
 
 export const BRAND_NAME = "AeroSentinel";
 
@@ -24,6 +30,20 @@ export function AppHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [backendWarming, setBackendWarming] = useState(false);
+
+  // Surface cold-start retries initiated by the API client (Issue 8).
+  useEffect(() => {
+    const warm = () => setBackendWarming(true);
+    const ready = () => setBackendWarming(false);
+    window.addEventListener(BACKEND_WARMING_EVENT, warm);
+    window.addEventListener(BACKEND_READY_EVENT, ready);
+    return () => {
+      window.removeEventListener(BACKEND_WARMING_EVENT, warm);
+      window.removeEventListener(BACKEND_READY_EVENT, ready);
+    };
+  }, []);
 
   // Poll backend monitoring status so the header pill reflects real state.
   // NEW-07 fix: consume session status separately so a paused session shows
@@ -44,7 +64,9 @@ export function AppHeader() {
       }
     };
     refresh();
-    timer = setInterval(refresh, 5000);
+    // Poll faster than the 2s monitoring page refresh so pause/stop states
+    // settle promptly in the header instead of showing stale "active".
+    timer = setInterval(refresh, 1200);
     return () => {
       if (timer) clearInterval(timer);
     };
@@ -53,6 +75,8 @@ export function AppHeader() {
   const pageTitle = (() => {
     const map: Record<string, string> = {
       "/features": "Features",
+      "/mission-control": "Mission Control",
+      "/live-operations": "Live Operations",
       "/monitoring": "Live Drone Monitoring",
       "/video-analysis": "Video Analysis",
       "/telemetry": "Telemetry Monitoring",
@@ -71,12 +95,13 @@ export function AppHeader() {
 
   const handleDelete = async () => {
     setDeleting(true);
+    setDeleteError(null);
     try {
       await deleteAccount();
       navigate("/signin", { replace: true });
-    } catch {
+    } catch (e) {
+      setDeleteError(errorMessage(e, "Failed to delete account"));
       setDeleting(false);
-      setConfirmDelete(false);
     }
   };
 
@@ -94,6 +119,12 @@ export function AppHeader() {
         </div>
 
         <div className="flex items-center gap-3">
+          {backendWarming && (
+            <span className="hidden items-center gap-2 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 md:inline-flex">
+              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-warning" />
+              Backend waking up…
+            </span>
+          )}
           <span
             className={`hidden items-center gap-2 rounded-full px-3 py-1 text-xs font-medium md:inline-flex ${
               monitoringState.active
@@ -144,36 +175,46 @@ export function AppHeader() {
           </button>
         </div>
       </div>
-      {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="card w-full max-w-sm p-6">
-            <h3 className="font-display text-lg font-semibold text-ink-900">
-              Delete account?
-            </h3>
-            <p className="mt-2 text-sm text-ink-500">
-              This permanently deletes your account and all associated data —
-              sessions, videos, frames, events, alerts and conversations. This
-              cannot be undone.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                onClick={() => setConfirmDelete(false)}
-                className="btn-ghost"
-                disabled={deleting}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                className="btn-danger"
-                disabled={deleting}
-              >
-                {deleting ? "Deleting…" : "Delete permanently"}
-              </button>
-            </div>
+      <Modal
+        open={confirmDelete}
+        title="Delete account?"
+        onClose={() => {
+          if (!deleting) {
+            setConfirmDelete(false);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <p className="text-sm text-ink-500">
+          This permanently deletes your account and all associated data —
+          sessions, videos, frames, events, alerts and conversations. This
+          cannot be undone.
+        </p>
+        {deleteError && (
+          <div className="mt-3">
+            <ErrorBanner message={deleteError} onDismiss={() => setDeleteError(null)} />
           </div>
+        )}
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            onClick={() => {
+              setConfirmDelete(false);
+              setDeleteError(null);
+            }}
+            className="btn-ghost"
+            disabled={deleting}
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleDelete}
+            className="btn-danger"
+            disabled={deleting}
+          >
+            {deleting ? "Deleting…" : "Delete permanently"}
+          </button>
         </div>
-      )}
+      </Modal>
       {mobileOpen && (
         <div className="border-t border-line bg-white px-4 py-3 text-sm sm:hidden">
           <p className="text-ink-500">Signed-in operator</p>
@@ -187,10 +228,12 @@ export function AppHeader() {
 }
 
 export function Logo({ compact = false }: { compact?: boolean }) {
+  // Decorative mark: adjacent BrandName supplies the accessible name, so no
+  // sr-only brand text here (prevents "AeroSentinelAeroSentinel" for SR users).
+  void compact;
   return (
-    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-900 shadow-card">
+    <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-900 shadow-card">
       <Radar className="h-5 w-5 text-brand-300" />
-      {!compact && <span className="sr-only">{BRAND_NAME}</span>}
     </span>
   );
 }

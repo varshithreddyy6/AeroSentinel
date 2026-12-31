@@ -1776,3 +1776,131 @@ class TestEndToEndWorkflow:
         resp = client.get(f"/api/frames/{frame_id}/image", headers=auth)
         assert resp.status_code == 200
         assert resp.headers["content-type"].startswith("image/")
+
+
+# --------------------------------------------------------------------------
+# Regression tests for the end-to-end audit fixes (Issues 1, 2, 9, 10, 11)
+# --------------------------------------------------------------------------
+
+
+class TestFrameSearchRegression:
+    """FTS query must be authoritative and respect every structured filter."""
+
+    @pytest.fixture(scope="class")
+    def injected(self, auth):
+        sim = client.post("/api/videos/simulate", json={"scenario": "normal_activity"}, headers=auth)
+        assert sim.status_code == 201, sim.text
+        sid = sim.json()["session_id"]
+        payload = {
+            "session_id": sid,
+            "description": "Quartz obelisk observed beside the loading bay, person nearby, during audit regression",
+            "location": "loading_bay",
+            "timestamp": "2026-01-02T12:00:00Z",
+        }
+        resp = client.post("/api/videos/inject-frame", json=payload, headers=auth)
+        assert resp.status_code == 201, resp.text
+        return sid, resp.json()["frame_id"]
+
+    def _search(self, auth, **params):
+        resp = client.get("/api/frames/search", params=params, headers=auth)
+        assert resp.status_code == 200, resp.text
+        return resp.json()
+
+    def test_nonmatching_query_does_not_return_structured_fallback_frames(self, auth, injected):
+        sid, _ = injected
+        structured = self._search(auth, session_id=sid, location="loading_bay", limit=20)
+        assert structured, "structured filters should find the injected frame"
+        # Issue 1: previously these structured rows leaked through as "fts" hits.
+        assert self._search(
+            auth, query="zzz_nonexistent_token_xyz", session_id=sid, location="loading_bay", limit=20
+        ) == []
+
+    def test_query_respects_session_location_and_object_type(self, auth, injected):
+        sid, frame_id = injected
+        q = "Quartz obelisk"
+        hits = self._search(auth, query=q, session_id=sid, location="loading_bay", object_type="person", limit=20)
+        assert frame_id in [r["frame"]["id"] for r in hits]
+        assert self._search(auth, query=q, location="wrong_location", limit=20) == []
+        assert self._search(auth, query=q, session_id="not-a-session", limit=20) == []
+        assert self._search(auth, query=q, object_type="vehicle", limit=20) == []
+
+    def test_iso8601_z_and_offset_time_filters(self, auth, injected):
+        sid, frame_id = injected
+        q = "Quartz obelisk"
+        inside = self._search(
+            auth, query=q, start_time="2026-01-02T11:00:00Z", end_time="2026-01-02T13:00:00Z", limit=20
+        )
+        assert frame_id in [r["frame"]["id"] for r in inside]
+        # 17:30 IST == 12:00 UTC, so an IST offset must be normalized to UTC.
+        assert self._search(auth, query=q, start_time="2026-01-02T17:30:00+05:30", limit=20)
+        assert self._search(auth, query=q, end_time="2026-01-02T11:00:00Z", limit=20) == []
+        assert self._search(auth, query=q, start_time="2026-01-03T00:00:00Z", limit=20) == []
+
+    def test_fts_query_punctuation_is_sanitized(self, auth, injected):
+        sid, _ = injected
+        for q in ('Quartz "obelisk" OR', "Quartz* AND (", "obelisk; DROP TABLE frames;", "!!! ???"):
+            assert isinstance(self._search(auth, query=q, session_id=sid, limit=10), list)
+
+    def test_parse_dt_normalizes_aware_timestamps(self):
+        from app.agent.tools import _parse_dt
+
+        assert _parse_dt("2026-01-02T12:00:00Z") == datetime(2026, 1, 2, 12, 0, 0)
+        assert _parse_dt("2026-01-02T17:30:00+05:30") == datetime(2026, 1, 2, 12, 0, 0)
+        assert _parse_dt("2026-01-02 12:00:00") == datetime(2026, 1, 2, 12, 0, 0)
+        assert _parse_dt("not-a-date") is None
+        assert _parse_dt(None) is None
+
+
+class TestRateLimitIsolation:
+    def test_login_limit_is_per_ip_and_email_with_retry_after(self):
+        from app.core.rate_limit import reset_rate_limits
+
+        reset_rate_limits()
+        ip_headers = {"X-Forwarded-For": "198.51.100.77"}
+        for _ in range(10):
+            resp = client.post(
+                "/api/auth/login",
+                json={"email": "rate-account-a@example.com", "password": "wrong-pass-1"},
+                headers=ip_headers,
+            )
+            assert resp.status_code == 401, resp.text
+        blocked = client.post(
+            "/api/auth/login",
+            json={"email": "rate-account-a@example.com", "password": "wrong-pass-1"},
+            headers=ip_headers,
+        )
+        assert blocked.status_code == 429, blocked.text
+        assert blocked.headers.get("retry-after") == "300"
+        # Issue 9: a different email behind the SAME proxy IP must not be locked out.
+        other = client.post(
+            "/api/auth/login",
+            json={"email": "rate-account-b@example.com", "password": "wrong-pass-1"},
+            headers=ip_headers,
+        )
+        assert other.status_code == 401, other.text
+        reset_rate_limits()
+
+
+class TestStaleSessionReconciliation:
+    def test_running_session_is_closed_as_stopped(self, auth):
+        from app.database.db import SessionLocal
+        from app.database.models import MonitoringSession
+        from app.main import _reconcile_stale_sessions
+
+        resp = client.post("/api/monitoring/start", json={"name": "reconcile-regression"}, headers=auth)
+        assert resp.status_code == 200, resp.text
+        sid = resp.json()["session"]["id"]
+        with SessionLocal() as db:
+            s = db.get(MonitoringSession, sid)
+            assert s is not None
+            s.status = "running"
+            db.commit()
+        _reconcile_stale_sessions()
+        with SessionLocal() as db:
+            assert db.get(MonitoringSession, sid).status == "stopped"
+        status = client.get("/api/monitoring/status", headers=auth)
+        assert status.status_code == 200
+        # Controls must remain usable (Issue 2).
+        restart = client.post("/api/monitoring/start", json={"name": "post-reconcile"}, headers=auth)
+        assert restart.status_code == 200, restart.text
+        client.post("/api/monitoring/stop", headers=auth)

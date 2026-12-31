@@ -40,9 +40,13 @@ class SlidingWindowRateLimiter:
                 self._hits.pop(key, None)
 
 
-# Auth endpoints: allow 10 attempts per 5 minutes per key (IP or email).
+# Auth endpoints: 10 attempts per 5 minutes per (IP, email) pair, plus a
+# generous per-IP ceiling. Keying only by IP locked out every user behind a
+# shared proxy (Vercel -> Render, corporate NAT) after 10 total attempts.
 _login_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=300)
 _register_limiter = SlidingWindowRateLimiter(max_requests=10, window_seconds=300)
+_ip_limiter = SlidingWindowRateLimiter(max_requests=60, window_seconds=300)
+RATE_LIMIT_WINDOW_SECONDS = 300
 
 
 def check_login_rate(key: str) -> bool:
@@ -51,3 +55,18 @@ def check_login_rate(key: str) -> bool:
 
 def check_register_rate(key: str) -> bool:
     return _register_limiter.allow(key)
+
+
+def check_ip_rate(ip: str) -> bool:
+    return _ip_limiter.allow(ip)
+
+
+def rate_limit_headers() -> dict[str, str]:
+    return {"Retry-After": str(RATE_LIMIT_WINDOW_SECONDS)}
+
+
+def reset_rate_limits() -> None:
+    """Clear all buckets (useful for isolated tests)."""
+    _login_limiter.reset()
+    _register_limiter.reset()
+    _ip_limiter.reset()

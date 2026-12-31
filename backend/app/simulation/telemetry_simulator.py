@@ -89,8 +89,28 @@ class _SessionSim:
             self._clock_origin = origin
             self._stop.clear()
             self._paused.clear()
+            # Emit the first telemetry record synchronously so /monitoring/status
+            # immediately after /monitoring/start always has latest_telemetry.
+            self._ingest_once()
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
+
+    def _ingest_once(self) -> None:
+        """Persist one validated telemetry record through the ingestion pipeline."""
+        record = self._make_record()
+        from app.database.db import SessionLocal
+        from app.services.telemetry_processor import ingest_telemetry
+
+        db = SessionLocal()
+        try:
+            ingest_telemetry(db, record)
+        except Exception as exc:
+            logger.warning("Telemetry ingestion failed for session %s: %s", self.session_id, exc)
+        finally:
+            db.close()
+        self._t_offset_seconds += settings.simulation_interval_seconds
+        self._zone_index = (self._zone_index + 1) % len(ZONE_ORDER)
+        self._battery = max(2.0, self._battery - 0.15 * settings.simulation_interval_seconds)
 
     def pause(self) -> None:
         with self._lock:
@@ -127,24 +147,11 @@ class _SessionSim:
             if self._paused.is_set():
                 time.sleep(0.5)
                 continue
-            record = self._make_record()
-            from app.database.db import SessionLocal
-            from app.services.telemetry_processor import ingest_telemetry
-
-            db = SessionLocal()
-            try:
-                # FUNC-02 fix: route through the validated ingestion pipeline
-                # (which persists telemetry AND runs safety evaluation + alert
-                # creation) instead of record_telemetry() alone, so the normal
-                # monitoring stream produces low-battery/high-altitude alerts.
-                ingest_telemetry(db, record)
-            except Exception as exc:
-                logger.warning("Telemetry ingestion failed for session %s: %s", self.session_id, exc)
-            finally:
-                db.close()
-            self._t_offset_seconds += settings.simulation_interval_seconds
-            self._zone_index = (self._zone_index + 1) % len(ZONE_ORDER)
-            self._battery = max(2.0, self._battery - 0.15 * settings.simulation_interval_seconds)
+            # FUNC-02 fix: route through the validated ingestion pipeline
+            # (which persists telemetry AND runs safety evaluation + alert
+            # creation) instead of record_telemetry() alone, so the normal
+            # monitoring stream produces low-battery/high-altitude alerts.
+            self._ingest_once()
             time.sleep(settings.simulation_interval_seconds)
 
     def _make_record(self) -> dict:

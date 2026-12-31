@@ -34,16 +34,16 @@ The narration is synthetic AI-generated masculine Indian English, not applicant-
 
 | Check | Result |
 |---|---|
-| Backend pytest | 87 passed; one third-party OpenTelemetry deprecation warning |
+| Backend pytest | 94 passed; one third-party OpenTelemetry deprecation warning |
 | API smoke | 49 passed, 0 failed; isolated data directory |
 | Frontend Vitest | 28 passed across 11 files |
 | Generic browser E2E | 55 passed, 0 failed |
 | Responsive audit | 20/20 route/viewport checks passed (375, 768, 1024, 1440 px) |
-| Production build | TypeScript + Vite succeeded; 799.09 kB JS chunk exceeds Vite's 500 kB advisory threshold |
-| Fresh-extraction verification | All packaged-file hashes verified; backend 87, API smoke 49, frontend 28, and production build passed on an extracted copy |
+| Production build | TypeScript + Vite succeeded; initial JS chunk 278.94 kB (92.93 kB gzip) after route-level splitting |
+| Fresh-extraction verification | All packaged-file hashes verified; backend 94, API smoke 49, frontend 28, and production build passed on an extracted copy |
 | Full playback | 474.895 s in Chromium at 1.0×; 11,872 presented frames, 0 dropped, no media/page errors |
 
-Logs are under `validation-logs/submission/`. Extracted tests used the workspace's Python virtual environment and existing frontend dependency tree for execution; neither environment is packaged. The build advisory is not a build failure.
+Logs are under `validation-logs/submission/`. Extracted tests used the workspace's Python virtual environment and existing frontend dependency tree for execution; neither environment is packaged.
 
 ## Benchmark caveat
 

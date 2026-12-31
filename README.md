@@ -136,8 +136,8 @@ From the Features Hub you enter any of the 14 feature workspaces; each has a
 
 ## API surface
 
-49 API operations under `/api` in the generated OpenAPI schema (see `/api/health` and the docs at
-`/docs`). Key groups:
+49 API operations under `/api` in the generated OpenAPI schema (see `/api/health`, the schema at
+`/api/openapi.json`, and Swagger UI at `/docs` on the backend host). Key groups:
 
 - `/api/auth/*` — register, login, logout, me
 - `/api/monitoring/*` — start/pause/resume/stop, sessions, status
@@ -154,9 +154,9 @@ From the Features Hub you enter any of the 14 feature workspaces; each has a
 
 | Suite | Command | Result |
 |-------|---------|--------|
-| Backend pytest | `python -m pytest -q backend/tests` | 87 passed; 1 third-party deprecation warning |
+| Backend pytest | `python -m pytest -q backend/tests` | 94 passed; 1 third-party deprecation warning (includes 7 audit-fix regression tests) |
 | Frontend unit | `npm test -- --run` (in `frontend/`) | 28 passed across 11 files |
-| TypeScript + production build | `npm run build` (in `frontend/`) | succeeds; Vite reports a 799.09 kB chunk above its 500 kB advisory threshold |
+| TypeScript + production build | `npm run build` (in `frontend/`) | succeeds; route-level code splitting keeps the initial JS chunk at 278.94 kB (92.93 kB gzip); Recharts loads on demand (357.05 kB) |
 | API smoke | `python scripts/smoke_test.py` | 49 passed, 0 failed (isolated data directory) |
 | Generic browser E2E | `node scripts/e2e_test.mjs` | 55 passed, 0 failed |
 | Updated demo journey | `scripts/demo_recording.mjs` | Ten scenes and closing checks completed; includes live patrol controls, alert acknowledgement, logout revocation and protected-route denial |
@@ -204,6 +204,10 @@ measurements, not production-capacity evidence.
 - **Vehicle identity is "probable".** Without persistent vehicle tracking
   identifiers, repeated-vehicle correlation uses a documented heuristic and is
   labelled *probable*, not confirmed.
+- **Hosted demo cold starts.** The free-tier Render backend sleeps when idle;
+  the SPA now retries 502/503/504 and network failures a few times with a
+  "Backend waking up…" notice, but a first request can still take ~30–60 s.
+  An always-on instance or a scheduled keep-alive ping removes this entirely.
 - **Local deployment.** SQLite + a single FastAPI process is the intended
   deployment. For heavy multi-user production workloads, move to PostgreSQL
   and a real vision model (documented in `docs/architecture.md`).
@@ -244,7 +248,7 @@ measured results.
 |------|-------------------------------------------|--------------|
 | Code review | Traced patrol start/stream contracts, token scope, frame image authorization, account cleanup, and logout revocation. | Backend pytest and current browser journey |
 | Implementation | Fixed the streaming response import, stopped telemetry workers before account deletion, guarded empty-session timeline requests, gated Stop on active sessions, and made UI logout revoke server tokens. | Backend/frontend regression coverage; ten-scene recorder verified patrol lifecycle and logout/protected-route flow; separate browser check verified revoked-token replay is denied |
-| Testing | Added tests for session-clock UTC parsing, timestamp formatting, credential-empty sign-in, and logout success/outage fallback. | Current reruns: 87 pytest, 49 API smoke, 28 Vitest, 55 browser E2E, 20 responsive checks, and production build passed; ten-scene recording and full Chromium media playback also completed. |
+| Testing | Added tests for session-clock UTC parsing, timestamp formatting, credential-empty sign-in, logout success/outage fallback, plus audit-fix regressions for FTS precedence, ISO-8601 filters, per-(IP,email) rate limits and stale-session reconciliation. | Current reruns: 94 pytest, 49 API smoke, 28 Vitest, 55 browser E2E, 20 responsive checks, and production build passed; ten-scene recording and full Chromium media playback also completed. |
 | Documentation | Compared README/spec/report claims with test status and the corrected, scale-isolated benchmark. | Updated screenplay, cue map, README, QA summary, and final report; capture and mux artifacts are listed above |
 
 This workflow shortened code navigation and debugging, and helped turn edge cases
@@ -262,6 +266,7 @@ collaborator invitation was made.
 - [`docs/design_reference.md`](docs/design_reference.md) — UI design language
 - [`docs/model_comparison.md`](docs/model_comparison.md) — vision/agent model choices
 - [`docs/testing.md`](docs/testing.md) — test suite summary
+- [`reports/audit_fix_verification.md`](reports/audit_fix_verification.md) — full end-to-end audit fix pass, regression tests and verification results
 - [`docs/diagrams/`](docs/diagrams/) — architecture & data-flow diagrams
 - [`reports/scalability_results.txt`](reports/scalability_results.txt) — benchmark output
 - [`reports/evaluation_results.txt`](reports/evaluation_results.txt) — small synthetic heuristic vision evaluation, not real-world accuracy

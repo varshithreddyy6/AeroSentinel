@@ -22,6 +22,7 @@ import { PageHeader } from "../components/PageHeader";
 import { Badge, ErrorBanner, EmptyState, LoadingState, StatusDot } from "../components/ui";
 import type { MonitoringSession, PatrolStreamStatus } from "../types/api";
 import { formatLocalTime } from "../utils/dates";
+import { useThresholds } from "../hooks/useThresholds";
 
 const STATE_LABELS: Record<string, { label: string; color: string }> = {
   docked: { label: "Docked", color: "#6B7280" },
@@ -42,6 +43,7 @@ const SEVERITY_COLORS: Record<string, string> = {
 
 export default function LiveOperationsPage() {
   const [sessions, setSessions] = useState<MonitoringSession[]>([]);
+  const thresholds = useThresholds();
   const [sessionId, setSessionId] = useState("");
   const [status, setStatus] = useState<PatrolStreamStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +59,9 @@ export default function LiveOperationsPage() {
   const selectedSessionIdRef = useRef("");
   const streamRetryRef = useRef(false);
   const [streamUrl, setStreamUrl] = useState("");
+  // After Reset, persisted DB telemetry/tracks belong to the previous run;
+  // label them explicitly so the T+0 clock does not imply they are live.
+  const [historicalAfterReset, setHistoricalAfterReset] = useState(false);
 
   // Load sessions on mount.
   useEffect(() => {
@@ -162,6 +167,7 @@ export default function LiveOperationsPage() {
   const startPatrol = async () => {
     if (!sessionId) return;
     const actionSessionId = sessionId;
+    setHistoricalAfterReset(false);
     setError(null);
     try {
       const response = await api.post<PatrolStreamStatus>("/patrol-stream/start", {
@@ -215,6 +221,7 @@ export default function LiveOperationsPage() {
     const actionSessionId = sessionId;
     try {
       const response = await api.post<PatrolStreamStatus>(`/patrol-stream/${actionSessionId}/reset`, null);
+      setHistoricalAfterReset(true);
       applyPatrolResponse(actionSessionId, response.data);
     } catch (e) {
       if (actionSessionId === selectedSessionIdRef.current) {
@@ -378,10 +385,13 @@ export default function LiveOperationsPage() {
           <div className="space-y-6">
             {/* Telemetry strip */}
             <div className="card p-5">
-              <h2 className="font-display text-base font-semibold mb-3">Drone Telemetry</h2>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-base font-semibold">Drone Telemetry</h2>
+                {historicalAfterReset && <Badge tone="warning">Last run · historical evidence</Badge>}
+              </div>
               {telemetry.length > 0 ? (
                 <div className="grid grid-cols-2 gap-3">
-                  <TelemetryStat icon={Battery} label="Battery" value={`${Math.round(telemetry[0].battery)}%`} tone={telemetry[0].battery < 20 ? "danger" : undefined} />
+                  <TelemetryStat icon={Battery} label="Battery" value={`${Math.round(telemetry[0].battery)}%`} tone={telemetry[0].battery < thresholds.low_battery_pct ? "danger" : undefined} />
                   <TelemetryStat icon={Mountain} label="Altitude" value={`${Math.round(telemetry[0].altitude)} m`} />
                   <TelemetryStat icon={Gauge} label="Speed" value={`${telemetry[0].speed.toFixed(1)} m/s`} />
                   <TelemetryStat icon={MapPin} label="Zone" value={telemetry[0].zone} />
@@ -399,16 +409,19 @@ export default function LiveOperationsPage() {
               <h2 className="font-display text-base font-semibold mb-3">Mission State</h2>
               <div className="flex items-center justify-between gap-1">
                 {["docked", "launching", "patrol", "returning", "docked"].map((s, i) => {
-                  const label = i === 0 ? "Docked" : i === 4 ? "Docked" : STATE_LABELS[s]?.label || s;
-                  const isCurrent = status?.state === s || (s === "docked" && status?.state === "docked");
+                  // Only highlight the final Docked step once a patrol has run;
+                  // otherwise both Docked nodes would be active at once.
+                  const hasRun = Boolean(status && (status.frame_index > 0 || status.mission_time_seconds > 0));
+                  const isCurrent = status?.state === s && !(i === 0 && hasRun);
+                  const isCompleted = i === 0 && hasRun;
+                  const fill = isCurrent
+                    ? (STATE_LABELS[s]?.color || "#6B7280")
+                    : isCompleted ? "#10B981" : "#E4E9F2";
                   return (
                     <div key={i} className="flex flex-1 items-center">
                       <div
                         className="flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-bold"
-                        style={{
-                          background: isCurrent ? (STATE_LABELS[s]?.color || "#6B7280") : "#E4E9F2",
-                          color: isCurrent ? "#fff" : "#9CA3AF",
-                        }}
+                        style={{ background: fill, color: isCurrent || isCompleted ? "#fff" : "#9CA3AF" }}
                       >
                         {i + 1}
                       </div>
@@ -454,6 +467,7 @@ export default function LiveOperationsPage() {
             <div className="card p-5">
               <h2 className="font-display text-base font-semibold mb-3 flex items-center gap-2">
                 <Crosshair className="h-4 w-4" /> Object Tracks
+                {historicalAfterReset && <Badge tone="warning">Last run</Badge>}
               </h2>
               {recentTracks.length === 0 ? (
                 <p className="text-sm text-ink-400">No tracks yet. Tracks persist across frames during a patrol.</p>

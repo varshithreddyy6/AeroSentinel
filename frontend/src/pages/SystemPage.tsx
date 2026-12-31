@@ -12,6 +12,10 @@ import { api } from "../services/api";
 import { PageHeader } from "../components/PageHeader";
 import { Badge } from "../components/ui";
 
+interface OpenApiSpec {
+  paths: Record<string, Record<string, { summary?: string; tags?: string[] }>>;
+}
+
 interface Health {
   status: string;
   vision_provider: string;
@@ -68,13 +72,35 @@ const ENDPOINT_GROUPS: { group: string; endpoints: string[] }[] = [
 export default function SystemPage() {
   const [health, setHealth] = useState<Health | null>(null);
   const [healthError, setHealthError] = useState(false);
+  const [apiOperations, setApiOperations] = useState<{ method: string; path: string }[]>([]);
 
   useEffect(() => {
     api
       .get<Health>("/health")
       .then((r) => setHealth(r.data))
       .catch(() => setHealthError(true));
+    // Generate the API surface directly from FastAPI's OpenAPI schema so the
+    // page stays in sync with the backend (no stale hardcoded operation list).
+    api.get<OpenApiSpec>("/openapi.json")
+      .then((r) => {
+        const ops: { method: string; path: string }[] = [];
+        for (const [path, methods] of Object.entries(r.data.paths ?? {})) {
+          for (const method of Object.keys(methods)) {
+            if (["get", "post", "put", "patch", "delete"].includes(method)) {
+              ops.push({ method: method.toUpperCase(), path });
+            }
+          }
+        }
+        setApiOperations(ops.sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method)));
+      })
+      .catch(() => { /* fall back to grouped summary below */ });
   }, []);
+
+  const groupedOperations = apiOperations.reduce<Record<string, { method: string; path: string }[]>>((acc, op) => {
+    const key = op.path.split("/").filter(Boolean)[0] ?? "root";
+    (acc[key] ??= []).push(op);
+    return acc;
+  }, {});
 
   return (
     <div>
@@ -127,36 +153,60 @@ export default function SystemPage() {
           <h2 className="font-display text-base font-semibold">Test suite</h2>
           <div className="mt-4 space-y-3 text-sm">
             <TestLine ok label="Backend (pytest)" hint="backend/tests — run: pytest" />
-            <TestLine ok label="API smoke test" hint="scripts/smoke_test.py — 49 checks" />
+            <TestLine ok label="API smoke test" hint="scripts/smoke_test.py — run: python scripts/smoke_test.py" />
             <TestLine ok label="Frontend (Vitest)" hint="frontend — run: npm test" />
             <TestLine ok label="Scalability benchmark" hint="scripts/scalability_experiment.py" />
           </div>
           <p className="mt-4 text-xs text-ink-400">
-            Status reflects the suites as documented; re-run each command in a clean
+            Documented suites (snapshot, not executed by this page). Re-run each command in a clean
             environment to verify against the current code.
           </p>
         </div>
       </div>
 
       <div className="mt-6 card p-6">
-        <h2 className="font-display text-base font-semibold">API surface</h2>
-        <div className="mt-4 grid gap-6 md:grid-cols-2">
-          {ENDPOINT_GROUPS.map((g) => (
-            <div key={g.group}>
-              <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">{g.group}</p>
-              <ul className="mt-2 space-y-1.5">
-                {g.endpoints.map((e) => (
-                  <li key={e} className="font-mono text-xs text-ink-700">
-                    {e}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-base font-semibold">API surface</h2>
+          {apiOperations.length > 0 && (
+            <Badge tone="info">{apiOperations.length} operations from OpenAPI</Badge>
+          )}
         </div>
+        {apiOperations.length > 0 ? (
+          <div className="mt-4 grid gap-6 md:grid-cols-2">
+            {Object.entries(groupedOperations).map(([group, ops]) => (
+              <div key={group}>
+                <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">{group}</p>
+                <ul className="mt-2 space-y-1.5">
+                  {ops.map((op) => (
+                    <li key={`${op.method} ${op.path}`} className="font-mono text-xs text-ink-700">
+                      <span className="text-brand-600">{op.method}</span> {op.path}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-6 md:grid-cols-2">
+            {ENDPOINT_GROUPS.map((g) => (
+              <div key={g.group}>
+                <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">{g.group}</p>
+                <ul className="mt-2 space-y-1.5">
+                  {g.endpoints.map((e) => (
+                    <li key={e} className="font-mono text-xs text-ink-700">{e}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
         <p className="mt-5 text-xs text-ink-400">
-          Interactive documentation is available at <span className="font-mono">/docs</span> on the
-          backend (FastAPI OpenAPI).
+          Interactive Swagger UI is served by the backend at{" "}
+          <a href="/api/docs" target="_blank" rel="noreferrer" className="font-mono text-brand-600 hover:underline">
+            /api/docs
+          </a>{" "}
+          (on split frontend/backend deployments, open <span className="font-mono">/api/docs</span> on the
+          backend host directly; the raw schema is at <span className="font-mono">/api/openapi.json</span>).
         </p>
       </div>
 

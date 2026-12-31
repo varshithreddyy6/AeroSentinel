@@ -5,7 +5,7 @@ import { useAsync } from "../hooks/useAsync";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, EmptyState, ErrorBanner, LoadingState, Modal, severityTone } from "../components/ui";
 import type { SecurityEvent } from "../types/api";
-import { formatLocalTimestamp } from "../utils/dates";
+import { formatLocalTimestamp, formatZonedTimestamp, localZoneLabel } from "../utils/dates";
 
 // M2: only categories the backend actually generates (the correlator /
 // alert engine never produce person_detected, unauthorized_entry,
@@ -137,15 +137,19 @@ export default function EventsPage() {
               </div>
               <div>
                 <p className="text-ink-400">Start</p>
-                <p className="font-medium text-ink-900">{formatLocalTimestamp(selected.start_time)}</p>
+                <p className="font-medium text-ink-900">{formatZonedTimestamp(selected.start_time)}</p>
               </div>
               <div>
                 <p className="text-ink-400">End</p>
                 <p className="font-medium text-ink-900">
-                  {selected.end_time ? formatLocalTimestamp(selected.end_time) : "—"}
+                  {selected.end_time ? formatZonedTimestamp(selected.end_time) : "—"}
                 </p>
               </div>
             </div>
+            <p className="text-[11px] text-ink-400">
+              Displayed times use your browser timezone ({localZoneLabel()}); high-risk rule
+              windows use the configured property timezone, stated in the alert message.
+            </p>
             <div>
               <p className="text-ink-400">Description</p>
               <p className="mt-1 leading-relaxed text-ink-700">{selected.description}</p>

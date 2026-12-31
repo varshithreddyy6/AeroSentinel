@@ -86,7 +86,7 @@ try {
   await page.waitForURL("**/signin");
   await page.getByRole("button", { name: "Register", exact: true }).click();
   await page.getByPlaceholder("you@example.com").fill(TEST_EMAIL);
-  await page.getByPlaceholder("At least 8 characters").fill(TEST_PASSWORD);
+  await page.locator("#password").fill(TEST_PASSWORD);
   await page.screenshot({ path: path.join(SHOTS, "02-signin.png") });
   await page.getByRole("button", { name: /Create account/ }).click();
   await page.waitForURL("**/features", { timeout: 10000 });

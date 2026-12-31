@@ -142,11 +142,11 @@ python scripts/generate_report.py
 
 Latest direct verification on the current working tree (rerun for this submission):
 
-- Backend pytest: **87 passed**, with one third-party OpenTelemetry deprecation warning.
+- Backend pytest: **94 passed**, with one third-party OpenTelemetry deprecation warning.
 - Frontend Vitest: **28 passed** across 11 files.
 - API smoke: **49 passed, 0 failed** using an isolated data directory.
 - Generic browser E2E: **55 passed, 0 failed**.
-- TypeScript and production build: succeeded; Vite reports a 799.09 kB minified JS chunk above its 500 kB advisory threshold.
+- TypeScript and production build: succeeded; route-level code splitting keeps the initial chunk at 278.94 kB (92.93 kB gzip), with charting code lazy-loaded; no size advisory.
 - Responsive audit: **20/20** combinations passed (five routes at 375, 768, 1024, and 1440 px), without horizontal overflow.
 - The disposable-account recorder completed ten route-verified scenes, patrol controls, alert acknowledgement, logout/revocation, protected-route denial, and public landing close. The final narrated MP4 completed native Chromium playback at 1.0×: 474.895 s, 1280×800, 11,872 frames, zero dropped, no media/page errors. WebAudio energy was observed in all ten cue ranges; no subjective voice review, independent ASR, or A/V-sync verdict is claimed.
 

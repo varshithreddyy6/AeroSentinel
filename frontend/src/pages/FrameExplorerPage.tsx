@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, Images, MapPin, Clock, Layers } from "lucide-react";
 import { api, errorMessage } from "../services/api";
 import { PageHeader } from "../components/PageHeader";
 import { FrameImage } from "../components/FrameImage";
 import { Badge, EmptyState, ErrorBanner, LoadingState, Modal } from "../components/ui";
-import type { Frame } from "../types/api";
+import type { Frame, MonitoringSession } from "../types/api";
 import { formatLocalTime, formatLocalTimestamp } from "../utils/dates";
 
 interface SearchResult {
@@ -18,6 +18,10 @@ export default function FrameExplorerPage() {
   const [objectType, setObjectType] = useState("");
   const [objectDesc, setObjectDesc] = useState("");
   const [location, setLocation] = useState("");
+  const [sessions, setSessions] = useState<MonitoringSession[]>([]);
+  const [sessionId, setSessionId] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -25,11 +29,20 @@ export default function FrameExplorerPage() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Frame | null>(null);
 
+  useEffect(() => {
+    api.get<MonitoringSession[]>("/monitoring/sessions")
+      .then((r) => setSessions(r.data))
+      .catch(() => { /* filters still work without the session list */ });
+  }, []);
+
   const searchParams = () => ({
     query: query || undefined,
     object_type: objectType || undefined,
     object_description: objectDesc || undefined,
     location: location || undefined,
+    session_id: sessionId || undefined,
+    start_time: startTime || undefined,
+    end_time: endTime || undefined,
     limit: 40,
   });
 
@@ -140,6 +153,45 @@ export default function FrameExplorerPage() {
           <button className="btn-primary" onClick={runSearch} disabled={loading}>
             <Search className="h-4 w-4" /> Search
           </button>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-wide text-ink-400">
+              Monitoring session
+            </label>
+            <select
+              className="input mt-1.5"
+              value={sessionId}
+              onChange={(e) => setSessionId(e.target.value)}
+            >
+              <option value="">All sessions</option>
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-wide text-ink-400">
+              From (UTC)
+            </label>
+            <input
+              className="input mt-1.5"
+              type="datetime-local"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-wide text-ink-400">
+              To (UTC)
+            </label>
+            <input
+              className="input mt-1.5"
+              type="datetime-local"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+            />
+          </div>
         </div>
       </div>
 

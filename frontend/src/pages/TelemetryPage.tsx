@@ -14,6 +14,7 @@ import { PageHeader } from "../components/PageHeader";
 import { Badge, EmptyState, ErrorBanner, LoadingState } from "../components/ui";
 import type { MonitoringSession } from "../types/api";
 import { formatLocalTime, parseUtcTimestamp } from "../utils/dates";
+import { useThresholds } from "../hooks/useThresholds";
 
 interface TelemetryRow {
   id: string;
@@ -40,6 +41,7 @@ export default function TelemetryPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const thresholds = useThresholds();
 
   const fetchPage = async (offset: number, append: boolean) => {
     const params = { session_id: sessionId || undefined, limit: PAGE_SIZE, offset };
@@ -101,7 +103,9 @@ export default function TelemetryPage() {
       .get<MonitoringSession[]>("/monitoring/sessions")
       .then((r) => {
         setSessions(r.data);
-        if (r.data.length && !sessionId) setSessionId(r.data[0].id);
+        // Default to "All sessions" so the initial view is not silently
+        // limited to one session.
+        void sessionId;
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -170,7 +174,7 @@ export default function TelemetryPage() {
                 icon={Battery}
                 label="Battery"
                 value={`${latest.battery}%`}
-                tone={latest.battery < 20 ? "danger" : undefined}
+                tone={latest.battery < thresholds.low_battery_pct ? "danger" : undefined}
               />
             </div>
           )}
@@ -240,7 +244,7 @@ export default function TelemetryPage() {
                         </td>
                         <td className="px-4 py-2 text-ink-700">{t.zone}</td>
                         <td className="px-4 py-2 text-ink-700">{t.altitude}</td>
-                        <td className={`px-4 py-2 ${t.battery < 20 ? "font-semibold text-danger" : "text-ink-700"}`}>
+                        <td className={`px-4 py-2 ${t.battery < thresholds.low_battery_pct ? "font-semibold text-danger" : "text-ink-700"}`}>
                           {t.battery}
                         </td>
                         <td className="px-4 py-2 text-ink-700">{t.speed}</td>

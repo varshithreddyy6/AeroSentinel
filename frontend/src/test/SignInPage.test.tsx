@@ -13,6 +13,8 @@ vi.mock("../services/api", () => ({
     delete: vi.fn(),
   },
   AUTH_TOKEN_KEY: "dsa_token",
+  BACKEND_WARMING_EVENT: "aerosentinel:backend-warming",
+  BACKEND_READY_EVENT: "aerosentinel:backend-ready",
   errorMessage: (error: unknown) => (error instanceof Error ? error.message : "Authentication failed"),
 }));
 
@@ -91,7 +93,7 @@ describe("SignInPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Create account/ })).toBeInTheDocument();
     });
-    expect(screen.getByPlaceholderText(/At least 8 characters/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/8\+ chars, at least one letter and one digit/)).toBeInTheDocument();
   });
 
   it("routes a successful login from the landing page to the features dashboard", async () => {

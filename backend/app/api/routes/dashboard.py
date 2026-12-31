@@ -103,7 +103,7 @@ def summary(db: Session = Depends(get_db), user: User = Depends(get_current_user
         select(MonitoringSession)
         .where(MonitoringSession.user_id == user.id)
         .order_by(MonitoringSession.created_at.desc())
-        .limit(5)
+        .limit(50)
     ).scalars().all()
     session_summaries = []
     for s in session_rows:

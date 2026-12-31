@@ -41,8 +41,8 @@ async def lifespan(_app: FastAPI):
     init_db()
     # DATA-03 fix: reconcile stale active sessions. The telemetry simulator
     # runs in a process-local daemon thread; after a worker restart any
-    # session still marked "running"/"paused" has no live simulator. Mark
-    # them interrupted so the UI/dashboard do not show stale active state.
+    # session still marked "running"/"paused" has no live simulator. Close
+    # them as "stopped" so monitoring controls remain usable.
     _reconcile_stale_sessions()
     logger.info("Database initialized at %s", settings.database_url)
     logger.info("Vision provider: %s", settings.vision_provider)
@@ -50,10 +50,13 @@ async def lifespan(_app: FastAPI):
 
 
 def _reconcile_stale_sessions() -> None:
-    """Mark sessions stuck in running/paused as interrupted (DATA-03).
+    """Close sessions stuck in running/paused/interrupted after a restart (DATA-03).
 
     The telemetry simulator is process-local; on restart any session still
-    in a running/paused state has no live simulator thread behind it.
+    in a running/paused state has no live simulator thread behind it. Moving
+    it to a terminal ``stopped`` state (with an end time) keeps the monitoring
+    controls usable: the operator can immediately start a new session, and
+    legacy ``interrupted`` rows are also normalized.
     """
     from datetime import datetime, timezone
 
@@ -66,16 +69,19 @@ def _reconcile_stale_sessions() -> None:
 
         stale = db.execute(
             select(MonitoringSession).where(
-                MonitoringSession.status.in_(["running", "paused"])
+                MonitoringSession.status.in_(["running", "paused", "interrupted"])
             )
         ).scalars().all()
         now = datetime.now(timezone.utc)
         for sess in stale:
-            sess.status = "interrupted"
+            previous_status = sess.status
+            sess.status = "stopped"
+            if sess.end_time is None:
+                sess.end_time = now
             logger.warning(
-                "Reconciled stale session %s (status=%s -> interrupted) on startup",
+                "Reconciled stale session %s (status=%s -> stopped) on startup",
                 sess.id,
-                sess.status,
+                previous_status,
             )
         if stale:
             db.commit()
@@ -128,6 +134,18 @@ for router in (
     analyst.router,
 ):
     app.include_router(router)
+
+
+@app.get("/api/openapi.json", include_in_schema=False)
+def openapi_schema_alias():
+    """Serve the OpenAPI schema under the API prefix.
+
+    On split frontend/backend deployments the browser can only reach the
+    backend through the `/api` proxy/rewrite, so `/openapi.json` (FastAPI's
+    default) is not addressable from the SPA. The System Information page uses
+    this alias to generate its API-surface list directly from the schema.
+    """
+    return app.openapi()
 
 
 @app.get("/api/health")

@@ -6,12 +6,12 @@ All suites below were rerun for this submission. Backend pytest and API smoke us
 
 | Suite | Command / method | Result |
 |---|---|---|
-| Backend pytest | `.venv/bin/python -m pytest -q backend/tests` | **87 passed, 0 failed**; one third-party OpenTelemetry deprecation warning |
+| Backend pytest | `.venv/bin/python -m pytest -q backend/tests` | **94 passed, 0 failed**; one third-party OpenTelemetry deprecation warning |
 | API smoke | `.venv/bin/python scripts/smoke_test.py` | **49 passed, 0 failed** |
 | Frontend unit tests | `npm test -- --run` from `frontend/` | **28 passed, 0 failed** across 11 files |
 | Generic browser E2E | `node scripts/e2e_test.mjs` against local API + Vite | **55 passed, 0 failed** |
 | Responsive browser audit | Authenticated Playwright, five routes × four widths | **20/20 passed**, no horizontal overflow at 375, 768, 1024, or 1440 px |
-| TypeScript + production bundle | `npm run build` from `frontend/` | **Passed**; Vite advisory: 799.09 kB JS chunk exceeds its 500 kB recommendation |
+| TypeScript + production bundle | `npm run build` from `frontend/` | **Passed**; initial chunk 278.94 kB (92.93 kB gzip) after route-level code splitting; Recharts is a lazy 357.05 kB chunk |
 | Narrated walkthrough | Full decode + native Chromium playback at 1.0× | **474.895 s**, 1280×800 H.264/AAC; ended normally, 11,872 presented frames, zero dropped, no media or page errors |
 | Audio cue sampling | WebAudio RMS during the ten recorded cue windows | Non-zero audio energy observed in every cue interval; this is not a subjective voice review, independent ASR, or an A/V-sync verdict |
 

@@ -1,24 +1,47 @@
+import { Suspense, lazy } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AppHeader } from "./layouts/AppHeader";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { LoadingState } from "./components/ui";
 import LandingPage from "./pages/LandingPage";
 import SignInPage from "./pages/SignInPage";
 import NotFoundPage from "./pages/NotFoundPage";
-import FeaturesPage from "./pages/FeaturesPage";
-import MonitoringPage from "./pages/MonitoringPage";
-import MissionControlPage from "./pages/MissionControlPage";
-import LiveOperationsPage from "./pages/LiveOperationsPage";
-import VideoAnalysisPage from "./pages/VideoAnalysisPage";
-import TelemetryPage from "./pages/TelemetryPage";
-import EventsPage from "./pages/EventsPage";
-import EventSummariesPage from "./pages/EventSummariesPage";
-import AlertsPage from "./pages/AlertsPage";
-import FrameExplorerPage from "./pages/FrameExplorerPage";
-import AnalystPage from "./pages/AnalystPage";
-import SummariesPage from "./pages/SummariesPage";
-import DemoScenariosPage from "./pages/DemoScenariosPage";
-import AnalyticsPage from "./pages/AnalyticsPage";
-import SystemPage from "./pages/SystemPage";
+
+// Route-level code splitting: the landing/sign-in shell stays in the initial
+// chunk while each workspace (and its chart/MJPEG dependencies) loads on demand.
+const FeaturesPage = lazy(() => import("./pages/FeaturesPage"));
+const MonitoringPage = lazy(() => import("./pages/MonitoringPage"));
+const MissionControlPage = lazy(() => import("./pages/MissionControlPage"));
+const LiveOperationsPage = lazy(() => import("./pages/LiveOperationsPage"));
+const VideoAnalysisPage = lazy(() => import("./pages/VideoAnalysisPage"));
+const TelemetryPage = lazy(() => import("./pages/TelemetryPage"));
+const EventsPage = lazy(() => import("./pages/EventsPage"));
+const EventSummariesPage = lazy(() => import("./pages/EventSummariesPage"));
+const AlertsPage = lazy(() => import("./pages/AlertsPage"));
+const FrameExplorerPage = lazy(() => import("./pages/FrameExplorerPage"));
+const AnalystPage = lazy(() => import("./pages/AnalystPage"));
+const SummariesPage = lazy(() => import("./pages/SummariesPage"));
+const DemoScenariosPage = lazy(() => import("./pages/DemoScenariosPage"));
+const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
+const SystemPage = lazy(() => import("./pages/SystemPage"));
+
+const WORKSPACE_ROUTES: { path: string; Page: React.ComponentType }[] = [
+  { path: "/features", Page: FeaturesPage },
+  { path: "/monitoring", Page: MonitoringPage },
+  { path: "/mission-control", Page: MissionControlPage },
+  { path: "/live-operations", Page: LiveOperationsPage },
+  { path: "/video-analysis", Page: VideoAnalysisPage },
+  { path: "/telemetry", Page: TelemetryPage },
+  { path: "/events", Page: EventsPage },
+  { path: "/event-summaries", Page: EventSummariesPage },
+  { path: "/alerts", Page: AlertsPage },
+  { path: "/frames", Page: FrameExplorerPage },
+  { path: "/analyst", Page: AnalystPage },
+  { path: "/summaries", Page: SummariesPage },
+  { path: "/demo-scenarios", Page: DemoScenariosPage },
+  { path: "/analytics", Page: AnalyticsPage },
+  { path: "/system", Page: SystemPage },
+];
 
 function Workspace({ children }: { children: React.ReactNode }) {
   return (
@@ -34,157 +57,21 @@ export default function App() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/signin" element={<SignInPage />} />
-
-      <Route
-        path="/features"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <FeaturesPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/monitoring"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <MonitoringPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/mission-control"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <MissionControlPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/live-operations"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <LiveOperationsPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/video-analysis"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <VideoAnalysisPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/telemetry"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <TelemetryPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/events"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <EventsPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/event-summaries"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <EventSummariesPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/alerts"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <AlertsPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/frames"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <FrameExplorerPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/analyst"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <AnalystPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/summaries"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <SummariesPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/demo-scenarios"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <DemoScenariosPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/analytics"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <AnalyticsPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/system"
-        element={
-          <ProtectedRoute>
-            <Workspace>
-              <SystemPage />
-            </Workspace>
-          </ProtectedRoute>
-        }
-      />
+      {WORKSPACE_ROUTES.map(({ path, Page }) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <ProtectedRoute>
+              <Workspace>
+                <Suspense fallback={<LoadingState label="Loading workspace…" />}>
+                  <Page />
+                </Suspense>
+              </Workspace>
+            </ProtectedRoute>
+          }
+        />
+      ))}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );

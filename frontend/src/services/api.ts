@@ -39,9 +39,62 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/** Event names used to tell the UI that a request is waiting for a cold
+ * Render-style backend to wake up (Issue 8). Emitted on window so any shell
+ * component can show a "starting up" notice without prop drilling. */
+export const BACKEND_WARMING_EVENT = "aerosentinel:backend-warming";
+export const BACKEND_READY_EVENT = "aerosentinel:backend-ready";
+
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+const MAX_COLD_START_RETRIES = 3;
+const RETRY_DELAYS_MS = [800, 1600, 3200];
+
+type RetryConfig = NonNullable<AxiosError["config"]> & { _coldStartRetries?: number };
+
+function isColdStartFailure(error: AxiosError): boolean {
+  const status = error.response?.status;
+  // Network errors (connection reset / timeout during spin-up) and gateway
+  // 5xx responses are typical of a sleeping backend.
+  return (
+    (status !== undefined && RETRYABLE_STATUSES.has(status)) ||
+    (!error.response && (error.code === "ECONNABORTED" || error.code === "ERR_NETWORK" || !error.code))
+  );
+}
+
+function canRetry(error: AxiosError): boolean {
+  const config = error.config as RetryConfig | undefined;
+  if (!config || !isColdStartFailure(error)) return false;
+  const method = (config.method || "get").toLowerCase();
+  // Only idempotent reads, plus login (retrying it cannot create duplicates).
+  if (method !== "get" && method !== "head" && config.url !== "/auth/login") return false;
+  return (config._coldStartRetries ?? 0) < MAX_COLD_START_RETRIES;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError) => {
+  async (error: AxiosError) => {
+    const config = error.config as RetryConfig | undefined;
+    const attempt = config?._coldStartRetries ?? 0;
+    if (config && canRetry(error)) {
+      config._coldStartRetries = attempt + 1;
+      if (attempt === 0) window.dispatchEvent(new CustomEvent(BACKEND_WARMING_EVENT));
+      await sleep(RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]);
+      try {
+        // Use bare axios so this retry does not re-enter this interceptor
+        // (the config already carries baseURL and the Authorization header).
+        const result = await axios.request({ ...config, baseURL: "/api" });
+        window.dispatchEvent(new CustomEvent(BACKEND_READY_EVENT));
+        return result;
+      } catch (retryError) {
+        if (!axios.isAxiosError(retryError)) throw retryError;
+        error = retryError;
+      }
+    }
+    if ((config?._coldStartRetries ?? 0) > 0) {
+      window.dispatchEvent(new CustomEvent(BACKEND_READY_EVENT));
+    }
     if (error.response?.status === 401) {
       const failedToken = tokenSentWith(error);
       const currentToken = localStorage.getItem(AUTH_TOKEN_KEY);
@@ -93,6 +146,9 @@ export function errorMessage(error: unknown, fallback = "Something went wrong"):
     const status = error.response?.status;
     if (status === 429) {
       return "Too many requests - please wait a minute and try again.";
+    }
+    if (RETRYABLE_STATUSES.has(status ?? 0)) {
+      return "The backend is starting up (free-tier cold start) - please try again in about a minute.";
     }
     if (status && status >= 500) {
       return "Server temporarily unavailable - please try again shortly.";

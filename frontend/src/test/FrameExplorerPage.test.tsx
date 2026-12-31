@@ -39,7 +39,14 @@ const frame: Frame = {
 };
 
 describe("FrameExplorerPage", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Session dropdown loader (new UTC/session filters) must resolve to an array.
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === "/monitoring/sessions") return Promise.resolve({ data: [] } as never);
+      return Promise.resolve({ data: [] } as never);
+    });
+  });
 
   it("renders the search interface and empty state", () => {
     render(

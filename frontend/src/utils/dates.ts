@@ -31,3 +31,21 @@ export function formatUtcTime(value: string | null | undefined): string {
     ? `${parsed.toLocaleTimeString("en-GB", { timeZone: "UTC", hour12: false })} UTC`
     : "—";
 }
+
+/** Short label for the viewer's timezone (e.g. "IST", "GMT+5:30", "UTC"). */
+export function localZoneLabel(): string {
+  try {
+    const parts = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(new Date());
+    return parts.find((p) => p.type === "timeZoneName")?.value
+      || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+}
+
+/** Local timestamp with an explicit zone label, so a rule window such as
+ * 22:00–06:00 (property-local) cannot be misread against a bare clock. */
+export function formatZonedTimestamp(value: string | null | undefined): string {
+  const parsed = parseUtcTimestamp(value);
+  return parsed ? `${parsed.toLocaleString()} (${localZoneLabel()})` : "—";
+}

@@ -10,7 +10,9 @@ export interface MonitoringSession {
   id: string;
   name: string;
   drone_id: string;
-  status: "idle" | "running" | "paused" | "stopped";
+  // "interrupted" is a legacy status from older deployments; backend
+  // /monitoring/status normalises it to "stopped" but tolerate it in types.
+  status: "idle" | "running" | "paused" | "stopped" | "interrupted";
   start_time: string | null;
   end_time: string | null;
   created_at: string | null;

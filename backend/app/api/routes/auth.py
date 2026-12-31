@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
-from app.core.rate_limit import check_login_rate, check_register_rate
+from app.core.rate_limit import check_ip_rate, check_login_rate, check_register_rate, rate_limit_headers
 from app.core.security import create_token, get_token_version, hash_password, verify_password
 from app.database.db import get_db
 from app.database.models import User
@@ -48,10 +48,12 @@ def _strength_error(password: str) -> str | None:
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     email = payload.email.lower()
-    if not check_register_rate(_client_key(request, email)):
+    client_ip = _client_key(request, email)
+    if not check_ip_rate(client_ip) or not check_register_rate(f"{client_ip}|{email}"):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many requests - please wait a minute and try again",
+            headers=rate_limit_headers(),
         )
     # H1: case-insensitive duplicate check first (409) so a taken email is
     # reported regardless of password strength.
@@ -74,10 +76,12 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
     email = payload.email.lower()
-    if not check_login_rate(_client_key(request, email)):
+    client_ip = _client_key(request, email)
+    if not check_ip_rate(client_ip) or not check_login_rate(f"{client_ip}|{email}"):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many requests - please wait a minute and try again",
+            headers=rate_limit_headers(),
         )
     user = db.execute(select(User).where(func.lower(User.email) == email)).scalars().first()
     # H4-5: equalize timing for unknown users by running a dummy hash.

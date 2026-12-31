@@ -59,6 +59,7 @@ class AnalystAgent:
         db.add(AgentMessage(conversation_id=conversation.id, role="user", content=question))
         db.commit()
 
+        backend_used = self.backend
         if self.backend.startswith("llm"):
             try:
                 answer, tool_records, evidence = self._llm_loop(db, conversation, question, session_id, user_id)
@@ -66,11 +67,11 @@ class AnalystAgent:
                 logger.warning("LLM agent failed (%s); using deterministic planner", exc)
                 answer, tool_records, evidence = self._planner(db, question, session_id, user_id)
                 tool_records = [r.model_dump() for r in tool_records]
-                self.backend_used = "deterministic-planner (llm-error)"
+                backend_used = "deterministic-planner (llm-error)"
         else:
             answer, tool_records, evidence = self._planner(db, question, session_id, user_id)
             tool_records = [r.model_dump() for r in tool_records]
-            self.backend_used = "deterministic-planner"
+            backend_used = "deterministic-planner"
 
         db.add(
             AgentMessage(
@@ -86,7 +87,7 @@ class AnalystAgent:
             "answer": answer,
             "tool_calls": tool_records,
             "evidence": evidence,
-            "model_backend": self.backend_used if hasattr(self, "backend_used") else self.backend,
+            "model_backend": backend_used,
         }
 
     # ------------------------------------------------------------ persistence
@@ -109,6 +110,21 @@ class AnalystAgent:
                 )
             ).scalars().first()
             if conv is not None:
+                # Keep conversation titles representative of the ongoing
+                # discussion: if the title is still the verbatim first
+                # question, refresh it on follow-up turns so distinct threads
+                # started with the same suggested prompt are distinguishable.
+                prior = db.execute(
+                    select(AgentMessage)
+                    .where(
+                        AgentMessage.conversation_id == conv.id,
+                        AgentMessage.role == "user",
+                    )
+                    .order_by(AgentMessage.created_at.asc())
+                ).scalars().all()
+                if prior and conv.title == prior[0].content[:80]:
+                    conv.title = question[:80]
+                    db.commit()
                 return conv
             # Foreign conversation ID: do not reuse it; start a fresh one.
         conv = AgentConversation(

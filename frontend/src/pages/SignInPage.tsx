@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Lock, Mail, Radar, ArrowRight, CheckCircle2 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { errorMessage } from "../services/api";
+import {
+  errorMessage,
+  BACKEND_WARMING_EVENT,
+  BACKEND_READY_EVENT,
+} from "../services/api";
 import { BrandName, Logo } from "../layouts/AppHeader";
 
 const WORKSPACE_ROUTES = new Set([
@@ -39,11 +43,28 @@ export default function SignInPage() {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [backendWarming, setBackendWarming] = useState(false);
+
+  useEffect(() => {
+    const warm = () => setBackendWarming(true);
+    const ready = () => setBackendWarming(false);
+    window.addEventListener(BACKEND_WARMING_EVENT, warm);
+    window.addEventListener(BACKEND_READY_EVENT, ready);
+    return () => {
+      window.removeEventListener(BACKEND_WARMING_EVENT, warm);
+      window.removeEventListener(BACKEND_READY_EVENT, ready);
+    };
+  }, []);
 
   const validate = () => {
     const next: { email?: string; password?: string } = {};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = "Enter a valid email address.";
-    if (mode === "register" && password.length < 8) next.password = "Password must be at least 8 characters.";
+    if (mode === "register") {
+      if (password.length < 8 || password.length > 128) next.password = "Password must be 8–128 characters.";
+      else if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+        next.password = "Password must contain at least one letter and one digit.";
+      }
+    }
     if (mode === "login" && !password) next.password = "Password is required.";
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -177,7 +198,7 @@ export default function SignInPage() {
                   id="password"
                   type={showPassword ? "text" : "password"}
                   className={`input pl-10 pr-10 ${errors.password ? "border-danger focus:border-danger focus:ring-red-100" : ""}`}
-                  placeholder={mode === "register" ? "At least 8 characters" : "Your password"}
+                  placeholder={mode === "register" ? "8+ chars, at least one letter and one digit" : "Your password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete={mode === "login" ? "current-password" : "new-password"}
@@ -192,7 +213,18 @@ export default function SignInPage() {
                 </button>
               </div>
               {errors.password && <p className="mt-1 text-xs text-danger">{errors.password}</p>}
+              {mode === "register" && !errors.password && (
+                <p className="mt-1 text-[11px] text-ink-400">
+                  Use at least 8 characters with one letter and one digit.
+                </p>
+              )}
             </div>
+
+            {backendWarming && (
+              <div className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                The backend is starting up after a period of inactivity. Retrying automatically…
+              </div>
+            )}
 
             {submitError && (
               <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700">

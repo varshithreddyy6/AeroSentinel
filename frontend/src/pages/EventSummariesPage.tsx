@@ -33,7 +33,7 @@ export default function EventSummariesPage() {
   );
 
   // F-13: surface event-load failures distinctly from the empty state.
-  const loadError = fetchError ?? error;
+  const loadError = fetchError;
 
   const generate = async (eventId: string) => {
     setPending(eventId);
@@ -55,11 +55,11 @@ export default function EventSummariesPage() {
         description="Interpretive narratives for each security event, generated from the event's stored evidence and linked frame observations. The generator is always labelled."
       />
 
-      {loadError && <div className="mb-4"><ErrorBanner message={loadError} onDismiss={() => { setError(null); clearFetchError(); }} /></div>}
+      {loadError && <div className="mb-4"><ErrorBanner message={fetchError ?? error} onDismiss={() => { setError(null); clearFetchError(); }} /></div>}
 
       {loading ? (
         <LoadingState label="Loading events…" />
-      ) : loadError ? (
+      ) : fetchError ? (
         <EmptyState
           icon={<FileText className="h-8 w-8" />}
           title="Could not load events"

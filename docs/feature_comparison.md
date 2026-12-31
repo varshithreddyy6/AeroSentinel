@@ -13,7 +13,7 @@ behavior is marked as **not independently verified** since the app was inaccessi
 
 ## Feature Comparison Table
 
-> Verification counts below reflect this submission rerun: 87 backend tests, 49 API smoke checks, 28 frontend tests, 55 generic browser E2E checks, a successful production build, and 20 responsive route/viewport checks. The ten-scene narrated recorder and full Chromium media playback also completed.
+> Verification counts below reflect this submission rerun: 94 backend tests, 49 API smoke checks, 28 frontend tests, 55 generic browser E2E checks, a successful production build with route-level code splitting, and 20 responsive route/viewport checks. The ten-scene narrated recorder and full Chromium media playback also completed.
 
 | Capability | In AeroSentinel? | Reference behavior verified? | Gap | Implementation plan | Acceptance test |
 |---|---|---|---|---|---|
@@ -82,7 +82,7 @@ into a configured restricted zone triggers a restricted-zone event and alert.
 
 **Verification:** The backend acceptance test checks frame metadata, timestamp, linked
 event and recommended-action alert, then finds the injected phrase through FTS search.
-The final sequential reruns passed: 87 backend tests, 49 API smoke checks, 28 frontend tests, 55 generic browser E2E checks, 20 responsive checks, and the production build. The ten-scene recorder and final walkthrough media validation also completed.
+The final sequential reruns passed: 94 backend tests, 49 API smoke checks, 28 frontend tests, 55 generic browser E2E checks, 20 responsive checks, and the production build. The ten-scene recorder and final walkthrough media validation also completed.
 
 ## Capabilities Documented as Not In Scope
 

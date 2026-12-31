@@ -25,6 +25,7 @@ import { Badge, ErrorBanner, EmptyState, LoadingState, StatusDot } from "../comp
 import type { MonitoringSession, PatrolTimeline } from "../types/api";
 import { formatMissionClock, getMissionClockOriginMs } from "../utils/missionClock";
 import { formatLocalTime, parseUtcTimestamp } from "../utils/dates";
+import { useThresholds } from "../hooks/useThresholds";
 
 // Site zone definitions for the simulated property map.
 const ZONES = [
@@ -54,6 +55,7 @@ const SEVERITY_LABELS: Record<string, string> = {
 
 export default function MissionControlPage() {
   const [sessions, setSessions] = useState<MonitoringSession[]>([]);
+  const thresholds = useThresholds();
   const [sessionId, setSessionId] = useState("");
   const { data: timeline, loading, error: fetchError, refetch } = useAsync<PatrolTimeline>(
     () => api.get<PatrolTimeline>(`/patrol/${sessionId}/timeline`).then((r) => r.data),
@@ -226,7 +228,7 @@ export default function MissionControlPage() {
           <Cpu className="h-3.5 w-3.5" /> SIMULATED PATROL
         </Badge>
         <Badge tone="info">
-          <Clock className="h-3.5 w-3.5" /> {timeline?.start_time ? "T+ elapsed from session start" : "T+ elapsed from first stored record"}
+          <Clock className="h-3.5 w-3.5" /> T+ elapsed from session start
         </Badge>
         {timeline && (
           <Badge tone="neutral">
@@ -389,7 +391,7 @@ export default function MissionControlPage() {
               <h2 className="font-display text-base font-semibold mb-3">Drone Telemetry</h2>
               {currentTelemetry ? (
                 <div className="grid grid-cols-2 gap-3">
-                  <TelemetryStat icon={Battery} label="Battery" value={`${Math.round(currentTelemetry.battery)}%`} tone={currentTelemetry.battery < 20 ? "danger" : undefined} />
+                  <TelemetryStat icon={Battery} label="Battery" value={`${Math.round(currentTelemetry.battery)}%`} tone={currentTelemetry.battery < thresholds.low_battery_pct ? "danger" : undefined} />
                   <TelemetryStat icon={Mountain} label="Altitude" value={`${Math.round(currentTelemetry.altitude)} m`} />
                   <TelemetryStat icon={Gauge} label="Speed" value={`${currentTelemetry.speed.toFixed(1)} m/s`} />
                   <TelemetryStat icon={MapPin} label="Zone" value={currentTelemetry.zone} />

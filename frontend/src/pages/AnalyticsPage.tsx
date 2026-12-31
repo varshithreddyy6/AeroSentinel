@@ -3,7 +3,7 @@ import { Radar, Video, Images, Bell, ScanSearch, Activity } from "lucide-react";
 import { api } from "../services/api";
 import { useAsync } from "../hooks/useAsync";
 import { PageHeader } from "../components/PageHeader";
-import { Badge, EmptyState, LoadingState, severityTone } from "../components/ui";
+import { Badge, EmptyState, ErrorBanner, LoadingState, severityTone } from "../components/ui";
 import type { DashboardSummary } from "../types/api";
 import { formatLocalTime } from "../utils/dates";
 
@@ -34,7 +34,7 @@ export default function AnalyticsPage() {
       {loading ? (
         <LoadingState label="Loading analytics…" />
       ) : error ? (
-        <EmptyState title="Failed to load analytics" description={error} />
+        <div className="mb-4"><ErrorBanner message={error} onDismiss={refetch} /></div>
       ) : !data ? (
         <EmptyState title="No data yet" />
       ) : (
@@ -109,7 +109,12 @@ export default function AnalyticsPage() {
           </div>
 
           <div className="mt-6 card p-6">
-            <h2 className="font-display text-base font-semibold">Sessions</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-semibold">Sessions</h2>
+              <span className="text-xs text-ink-400">
+                Showing {data.session_summaries.length} of {data.total_sessions}
+              </span>
+            </div>
             {data.session_summaries.length === 0 ? (
               <p className="mt-3 text-sm text-ink-400">No sessions yet.</p>
             ) : (

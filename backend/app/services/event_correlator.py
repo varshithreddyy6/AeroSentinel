@@ -72,6 +72,17 @@ def _to_local(ts: datetime) -> datetime:
         return utc_ts
 
 
+def _format_property_local(ts: datetime) -> str:
+    """Human-readable timestamp in the property timezone, with offset/zone.
+
+    Rule descriptions must not embed naive UTC timestamps beside a local-time
+    window like ``22:00-06:00`` — that made alerts appear to fire outside the
+    window for viewers in other timezones.
+    """
+    local = _to_local(ts)
+    return f"{local.isoformat(timespec='seconds')} ({settings.property_timezone})"
+
+
 def _recent_person_span(db: Session, session_id: str, location: str, ts: datetime) -> dict:
     """Return count/span of recent person observations at a location."""
     stmt = (
@@ -177,7 +188,7 @@ class EventCorrelator:
                         location=location,
                         description=(
                             f"Person detected inside restricted zone '{location}' "
-                            f"at {ts.isoformat()}."
+                            f"at {_format_property_local(ts)}."
                         ),
                         severity="high",
                         evidence={"rule": "restricted_zone_presence", "frame_ids": evidence_ids},
@@ -204,7 +215,7 @@ class EventCorrelator:
                         location=location,
                         description=(
                             f"Person detected in monitored zone '{location}' during the "
-                            f"high-risk window ({settings.high_risk_window}) at {ts.isoformat()}."
+                            f"high-risk window ({settings.high_risk_window}) at {_format_property_local(ts)}."
                         ),
                         severity="medium",
                         evidence={"rule": "high_risk_window", "frame_ids": evidence_ids},
@@ -300,6 +311,7 @@ class EventCorrelator:
                             "probable": True,
                             "frame_ids": [f["frame_id"] for f in prior] + [frame.id],
                             "observations": [f["timestamp"].isoformat() for f in prior] + [ts.isoformat()],
+                            "observation_timezone": "UTC",
                         },
                     )
                     db.add(ev)

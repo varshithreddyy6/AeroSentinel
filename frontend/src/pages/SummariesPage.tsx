@@ -32,7 +32,7 @@ export default function SummariesPage() {
   );
 
   // F-13: surface session-load failures distinctly from the empty state.
-  const loadError = fetchError ?? error;
+  const loadError = fetchError;
   const sourceSession = summary
     ? (sessions ?? []).find((session) => session.id === summary.session_id)
     : undefined;
@@ -58,7 +58,7 @@ export default function SummariesPage() {
         description="Concise summaries derived from the selected session’s stored frames, events, alerts and telemetry; the source session and generator are shown with the result."
       />
 
-      {loadError && <div className="mb-4"><ErrorBanner message={loadError} onDismiss={() => { setError(null); clearFetchError(); }} /></div>}
+      {loadError && <div className="mb-4"><ErrorBanner message={fetchError ?? error} onDismiss={() => { setError(null); clearFetchError(); }} /></div>}
 
       <div className="card mb-6 p-5">
         <label className="text-sm font-medium text-ink-700">Monitoring session</label>

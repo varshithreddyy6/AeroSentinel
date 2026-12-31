@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Iterator
 
 import cv2
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -475,6 +475,12 @@ class PatrolStream:
                     self._emit_alerts(db, session_id, event, frm)
             except Exception as exc:
                 logger.warning("Event correlation failed: %s", exc)
+            # Keep the Video record's frame count in sync with persisted frames.
+            video_row = db.get(Video, video_id)
+            if video_row is not None:
+                video_row.frames_processed = db.execute(
+                    select(func.count(Frame.id)).where(Frame.video_id == video_id)
+                ).scalar_one()
             db.commit()
         except Exception:
             db.rollback()

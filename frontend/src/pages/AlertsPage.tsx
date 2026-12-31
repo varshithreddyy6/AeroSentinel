@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Bell, CheckCircle2, MapPin, Clock, ShieldAlert, Wrench } from "lucide-react";
 import { api, errorMessage } from "../services/api";
 import { useAsync } from "../hooks/useAsync";
 import { PageHeader } from "../components/PageHeader";
 import { Badge, EmptyState, ErrorBanner, LoadingState, Modal, severityTone } from "../components/ui";
 import type { Alert } from "../types/api";
-import { formatLocalTimestamp } from "../utils/dates";
+import { formatLocalTimestamp, formatZonedTimestamp, localZoneLabel } from "../utils/dates";
 
 export default function AlertsPage() {
   const [severity, setSeverity] = useState("");
@@ -27,7 +27,7 @@ export default function AlertsPage() {
   );
 
   // F-13: surface fetch failures distinctly from the empty state.
-  const loadError = fetchError ?? error;
+  const loadError = fetchError;
 
   const acknowledge = async (id: string) => {
     setBusy(true);
@@ -35,6 +35,7 @@ export default function AlertsPage() {
     try {
       await api.post(`/alerts/${id}/acknowledge`);
       await refetch();
+      refreshOpenCount();
       setSelected((s) => (s && s.id === id ? { ...s, acknowledged: true } : s));
     } catch (e) {
       setError(errorMessage(e, "Failed to acknowledge alert"));
@@ -43,7 +44,18 @@ export default function AlertsPage() {
     }
   };
 
-  const unacknowledged = (data ?? []).filter((a) => !a.acknowledged).length;
+  // Derive the badge from the unfiltered summary so active filters never
+  // hide the count of open alerts.
+  const [openAlertCount, setOpenAlertCount] = useState(0);
+  const refreshOpenCount = useCallback(() => {
+    api.get<{ unacknowledged_alerts: number }>("/dashboard/summary")
+      .then((r) => setOpenAlertCount(r.data.unacknowledged_alerts ?? 0))
+      .catch(() => setOpenAlertCount((data ?? []).filter((a) => !a.acknowledged).length));
+  }, [data]);
+
+  useEffect(() => { refreshOpenCount(); }, [refreshOpenCount]);
+
+  const unacknowledged = openAlertCount;
 
   return (
     <div>
@@ -62,7 +74,7 @@ export default function AlertsPage() {
         Recommendations are evidence-linked suggestions for a human operator; they do not issue flight commands.
       </div>
 
-      {loadError && <div className="mb-4"><ErrorBanner message={loadError} onDismiss={() => { setError(null); if (fetchError) refetch(); }} /></div>}
+      {loadError && <div className="mb-4"><ErrorBanner message={fetchError ?? error} onDismiss={() => { setError(null); if (fetchError) refetch(); }} /></div>}
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <select className="input w-auto" value={severity} onChange={(e) => setSeverity(e.target.value)}>
@@ -87,7 +99,7 @@ export default function AlertsPage() {
 
       {loading ? (
         <LoadingState label="Loading alerts…" />
-      ) : loadError ? (
+      ) : fetchError ? (
         <EmptyState
           icon={<Bell className="h-8 w-8" />}
           title="Could not load alerts"
@@ -190,7 +202,7 @@ export default function AlertsPage() {
               </div>
               <div>
                 <p className="text-ink-400">Created</p>
-                <p className="font-medium text-ink-900">{formatLocalTimestamp(selected.created_at)}</p>
+                <p className="font-medium text-ink-900">{formatZonedTimestamp(selected.created_at)}</p>
               </div>
               <div>
                 <p className="text-ink-400">Status</p>
@@ -199,6 +211,10 @@ export default function AlertsPage() {
                 </p>
               </div>
             </div>
+            <p className="text-[11px] text-ink-400">
+              Displayed times use your browser timezone ({localZoneLabel()}); high-risk rule
+              windows use the configured property timezone, stated in the alert message.
+            </p>
             <div>
               <p className="text-ink-400">Message</p>
               <p className="mt-1 leading-relaxed text-ink-700">{selected.message}</p>

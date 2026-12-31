@@ -28,12 +28,16 @@ router = APIRouter(prefix="/api/monitoring", tags=["monitoring"])
 
 
 def _user_active_session(db: Session, user_id: str) -> MonitoringSession | None:
-    """The requesting user's most recent running/paused session."""
+    """The requesting user's most recent running/paused/interrupted session.
+
+    Including legacy ``interrupted`` rows lets Stop cleanly close a session
+    left behind by an older backend version instead of returning 404.
+    """
     return db.execute(
         select(MonitoringSession)
         .where(
             MonitoringSession.user_id == user_id,
-            MonitoringSession.status.in_(["running", "paused"]),
+            MonitoringSession.status.in_(["running", "paused", "interrupted"]),
         )
         .order_by(MonitoringSession.created_at.desc())
         .limit(1)
@@ -121,6 +125,20 @@ def list_sessions(db: Session = Depends(get_db), user: User = Depends(get_curren
 
 @router.get("/status", response_model=MonitoringStatusOut)
 def monitoring_status(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    # DATA-03: legacy interrupted sessions are non-actionable in the UI;
+    # normalize them to stopped so monitoring controls remain usable.
+    stale = db.execute(
+        select(MonitoringSession).where(
+            MonitoringSession.user_id == user.id,
+            MonitoringSession.status == "interrupted",
+        )
+    ).scalars().all()
+    if stale:
+        for sess in stale:
+            sess.status = "stopped"
+            if sess.end_time is None:
+                sess.end_time = datetime.now(timezone.utc)
+        db.commit()
     # C3 fix: report the user's session existence AND streaming state
     # separately. The frontend uses session.status for button states and
     # keeps polling while a session exists (not only while streaming).

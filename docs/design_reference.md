@@ -62,7 +62,7 @@ alert severity taxonomy; neutral inks keep dense data readable.
 - **Monospace:** for telemetry values, IDs, timestamps (`ui-monospace,
   "SF Mono", Menlo, monospace`) to signal "machine data".
 - Headline sizes scale from ~60px (hero) → 48/36 (sections) → 24/20/16px.
-- Loaded from Google Fonts in `index.html`.
+- Self-hosted with `@fontsource/inter` and `@fontsource/sora` (Latin subsets, imported in `src/main.tsx`); no external font CDN, so offline/sandboxed rendering is identical.
 
 ## 4. Layout & components
 

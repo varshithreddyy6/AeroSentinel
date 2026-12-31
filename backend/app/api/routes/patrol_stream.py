@@ -107,17 +107,18 @@ def _resolve_video_path(db: Session, session_id: str, explicit: str | None) -> P
             if Path(video.storage_path).exists():
                 raise
 
+    # Only bundled demo assets may be shared across sessions. Never fall back
+    # to an arbitrary file in video_dir, which contains other users' uploads.
     for root in (
         settings.data_dir / "demo_videos",
         settings.demo_scenario_dir,
-        settings.video_dir,
     ):
         if not root.exists():
             continue
         for candidate in sorted(root.glob("*")):
             if candidate.suffix.lower() in settings.allowed_video_extensions:
                 return _safe_video_path(candidate)
-    raise HTTPException(status_code=400, detail="No video available for simulated patrol")
+    raise HTTPException(status_code=400, detail="No bundled video available for simulated patrol")
 
 
 def _video_id_for_patrol(db: Session, session_id: str, video_path: Path) -> str:
@@ -135,7 +136,8 @@ def _video_id_for_patrol(db: Session, session_id: str, video_path: Path) -> str:
 
     video = Video(
         session_id=session_id,
-        filename=video_path.name,
+        # Patrol replay references a bundled demo asset, not a user upload.
+        filename=f"simulated-patrol ({video_path.name})",
         storage_path=canonical,
         sample_interval=settings.default_sample_interval_seconds,
         processing_status="completed",

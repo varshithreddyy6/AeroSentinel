@@ -11,6 +11,7 @@ export default function FeaturesPage() {
       <PageHeader
         title="Features"
         description="Select a capability to open its workspace. Each workspace uses account-scoped records from the local backend."
+        showBack={false}
       />
 
       <div className="space-y-12">

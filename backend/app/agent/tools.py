@@ -36,14 +36,25 @@ def _frame_summary(f: Frame) -> dict:
 
 
 def _parse_dt(value: str | None) -> datetime | None:
+    """Parse ISO-8601 date/time filters into naive UTC (SQLite storage format)."""
     if not value:
         return None
-    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(value, fmt)
-        except ValueError:
-            continue
-    return None
+    text = str(value).strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(text)
+    except ValueError:
+        for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+            try:
+                return datetime.strptime(str(value).strip(), fmt)
+            except ValueError:
+                continue
+        return None
+    if dt.tzinfo is not None:
+        from datetime import timezone
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
 
 
 def _apply_user_scope(stmt, user_id: str | None, session_col):
@@ -94,7 +105,99 @@ def search_frames(
     match_type = "structured"
     score = None
 
-    if filters or object_description:
+    if query:
+        # A full-text query is authoritative: when it matches nothing, the
+        # result set MUST be empty even when structured filters are present.
+        # Previously structured results were computed first and left in place
+        # when FTS returned zero hits, surfacing unrelated frames as "matches".
+        #
+        # Sanitize arbitrary user input into quoted FTS5 phrase tokens so
+        # punctuation/operators cannot raise syntax errors or change intent.
+        import re
+        from sqlalchemy import text
+
+        tokens = re.findall(r"[A-Za-z0-9_]+", query)
+        fts_query = " ".join(f'"{token}"' for token in tokens)
+        if not fts_query:
+            return {"results": [], "count": 0, "match_type": "fts", "score": 0.0}
+
+        # M10: join on ft.frame_id = f.id (the correct column), not rowid.
+        # SEARCH-01: apply ALL structured filters (object_type,
+        # object_description, session, location, time) in the FTS path via
+        # EXISTS subqueries so a combined search respects every filter.
+        fts_sql = (
+            f"SELECT f.id FROM {FTS_TABLE} ft "
+            f"JOIN frames f ON ft.frame_id = f.id "
+            f"WHERE {FTS_TABLE} MATCH :q"
+        )
+        params: dict[str, Any] = {"q": fts_query}
+        extra = []
+        if session_id:
+            extra.append("f.session_id = :session_id")
+            params["session_id"] = session_id
+        if location:
+            extra.append("f.location = :location")
+            params["location"] = location
+        if start:
+            extra.append("f.timestamp >= :start")
+            params["start"] = start.isoformat(sep=" ")
+        if end:
+            extra.append("f.timestamp <= :end")
+            params["end"] = end.isoformat(sep=" ")
+        if object_type:
+            extra.append(
+                "EXISTS (SELECT 1 FROM detected_objects do "
+                "WHERE do.frame_id = f.id AND do.category = :object_type)"
+            )
+            params["object_type"] = object_type
+        if object_description:
+            extra.append(
+                "EXISTS (SELECT 1 FROM detected_objects do2 "
+                "WHERE do2.frame_id = f.id AND lower(do2.description) LIKE lower(:obj_desc))"
+            )
+            params["obj_desc"] = f"%{object_description}%"
+        if user_id is not None:
+            extra.append("f.session_id IN (SELECT id FROM monitoring_sessions WHERE user_id = :user_id)")
+            params["user_id"] = user_id
+        if extra:
+            fts_sql += " AND " + " AND ".join(extra)
+        fts_sql += " ORDER BY rank LIMIT :lim OFFSET :off"
+        params["lim"] = limit
+        params["off"] = offset
+        try:
+            rows = db.execute(text(fts_sql), params).all()
+            ids = [r[0] for r in rows]
+            rank_map = {r[0]: i for i, r in enumerate(rows)}
+            fts_frames = list(db.execute(select(Frame).where(Frame.id.in_(ids))).scalars().all())
+            fts_frames.sort(key=lambda f: rank_map.get(f.id, 0))
+            results = [_frame_summary(f) for f in fts_frames]
+            match_type = "fts"
+            score = float(len(fts_frames))
+        except Exception:
+            # Fallback: LIKE search if the FTS5 index is unavailable.
+            # Applies the same structured filters as the FTS path.
+            like = select(Frame).where(Frame.caption.ilike(f"%{query}%"))
+            if object_type or object_description:
+                like = like.join(DetectedObject, DetectedObject.frame_id == Frame.id)
+                if object_type:
+                    like = like.where(DetectedObject.category == object_type)
+                if object_description:
+                    like = like.where(DetectedObject.description.ilike(f"%{object_description}%"))
+            like = _apply_user_scope(like, user_id, Frame.session_id)
+            if session_id:
+                like = like.where(Frame.session_id == session_id)
+            if location:
+                like = like.where(Frame.location == location)
+            if start:
+                like = like.where(Frame.timestamp >= start)
+            if end:
+                like = like.where(Frame.timestamp <= end)
+            like = like.order_by(Frame.timestamp.desc()).limit(limit).offset(offset)
+            frames = db.execute(like).scalars().all()
+            results = [_frame_summary(f) for f in frames]
+            match_type = "like-fallback"
+            score = float(len(frames))
+    elif filters or object_description:
         if object_description:
             filters.append(DetectedObject.description.ilike(f"%{object_description}%"))
         stmt = stmt.join(DetectedObject, DetectedObject.frame_id == Frame.id, isouter=not object_type)
@@ -107,93 +210,6 @@ def search_frames(
         stmt = stmt.order_by(Frame.timestamp.desc()).limit(limit).offset(offset)
         frames = db.execute(stmt).scalars().all()
         results = [_frame_summary(f) for f in frames]
-
-    if query:
-        # FTS5 search across caption + object descriptions + location.
-        # M10: join on ft.frame_id = f.id (the correct column), not rowid.
-        # SEARCH-01 fix: apply ALL structured filters (object_type,
-        # object_description, session, location, time) in the FTS path via
-        # EXISTS subqueries so a combined search respects every filter.
-        try:
-            from sqlalchemy import text
-
-            fts_sql = (
-                f"SELECT f.id FROM {FTS_TABLE} ft "
-                f"JOIN frames f ON ft.frame_id = f.id "
-                f"WHERE {FTS_TABLE} MATCH :q"
-            )
-            params: dict[str, Any] = {"q": query}
-            extra = []
-            if session_id:
-                extra.append("f.session_id = :session_id")
-                params["session_id"] = session_id
-            if location:
-                extra.append("f.location = :location")
-                params["location"] = location
-            if start:
-                extra.append("f.timestamp >= :start")
-                params["start"] = start.isoformat(sep=" ")
-            if end:
-                extra.append("f.timestamp <= :end")
-                params["end"] = end.isoformat(sep=" ")
-            if object_type:
-                # Only include frames that have a matching detected object.
-                extra.append(
-                    "EXISTS (SELECT 1 FROM detected_objects do "
-                    "WHERE do.frame_id = f.id AND do.category = :object_type)"
-                )
-                params["object_type"] = object_type
-            if object_description:
-                extra.append(
-                    "EXISTS (SELECT 1 FROM detected_objects do2 "
-                    "WHERE do2.frame_id = f.id AND do2.description ILIKE :obj_desc)"
-                )
-                params["obj_desc"] = f"%{object_description}%"
-            if user_id is not None:
-                extra.append("f.session_id IN (SELECT id FROM monitoring_sessions WHERE user_id = :user_id)")
-                params["user_id"] = user_id
-            if extra:
-                fts_sql += " AND " + " AND ".join(extra)
-            fts_sql += " ORDER BY rank LIMIT :lim OFFSET :off"
-            params["lim"] = limit
-            params["off"] = offset
-            rows = db.execute(text(fts_sql), params).all()
-            ids = [r[0] for r in rows]
-            # M10: preserve rank ordering when re-hydrating.
-            rank_map = {r[0]: i for i, r in enumerate(rows)}
-            fts_frames = [f for f in db.execute(select(Frame).where(Frame.id.in_(ids))).scalars().all()]
-            fts_frames.sort(key=lambda f: rank_map.get(f.id, 0))
-            if fts_frames:
-                results = [_frame_summary(f) for f in fts_frames]
-                match_type = "fts"
-                score = float(len(fts_frames))
-        except Exception:
-            # Fallback: LIKE search if FTS is unavailable.
-            # SEARCH-01 fix: join DetectedObject for object_type/description
-            # filters so the fallback path is also consistent.
-            like = select(Frame).where(Frame.caption.ilike(f"%{query}%"))
-            if object_type or object_description:
-                like = like.join(DetectedObject, DetectedObject.frame_id == Frame.id)
-                if object_type:
-                    like = like.where(DetectedObject.category == object_type)
-                if object_description:
-                    like = like.where(DetectedObject.description.ilike(f"%{object_description}%"))
-            else:
-                for f in filters:
-                    like = like.where(f)
-            like = _apply_user_scope(like, user_id, Frame.session_id)
-            if session_id:
-                like = like.where(Frame.session_id == session_id)
-            if location:
-                like = like.where(Frame.location == location)
-            if start:
-                like = like.where(Frame.timestamp >= start)
-            if end:
-                like = like.where(Frame.timestamp <= end)
-            like = like.order_by(Frame.timestamp.desc()).limit(limit)
-            frames = db.execute(like).scalars().all()
-            results = [_frame_summary(f) for f in frames]
-            match_type = "like-fallback"
 
     return {"results": results, "count": len(results), "match_type": match_type, "score": score}
 
